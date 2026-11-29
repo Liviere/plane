@@ -203,6 +203,37 @@ asks first and refuses without `--replace` (overwrite) or `--append` (add a para
 time report shows the summaries of its days (JSON `days[].summaries`, the _Log entry_ column of the PDF, Markdown
 and _Report_ tab; not CSV).
 
+**Missing summaries** (migration `0011`, rules in `activity/missing.py`). With _Remind about missing summaries_ on
+in the Activity settings (`remind_missing_summaries`, off by default, changed by project admins in the app only,
+read in `GET …/activity/settings/`) and _Activity_ itself on, a project reports its **missing days**: days before
+today in the current project time zone that had activity the grid counts and have neither a summary (one of any
+author is enough) nor a dismissal. Counted activity is the kinds of the project settings outside the skipped
+periods: an action inside a period does not count, a log entry counts for every local day its range `[start, end)`
+touches after the periods are cut out of it (an entry 23:30–00:30 counts for both days, one ending at 00:00 only for
+the first). The whole history counts, so after switching the reminders on in an older project its old days show up.
+Deleting a summary brings its day back, unless the day is dismissed; a dismissal stays when a summary is written
+later. Days are local dates of the current project time zone: after a zone change the activity moves to its new
+days, dismissals stay on their dates.
+
+| Endpoint                              |                                                                                                                                                                |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET .../activity/summaries/missing/` | `{enabled, timezone, today, total, results: [{date, events, log_entries, first_at, last_at}]}`, newest first; `limit` (default 100, at most 1000), `from`/`to` |
+
+`events` counts the actions of the day and the log entries touching it (`log_entries`); `first_at`/`last_at` are the
+first and last moment of counted activity that day. `total` counts every missing day of the filter, whatever the
+limit. With the reminders off: `"enabled": false` and no days. The _Activity_ page and the counter next to it in the
+project navigation (one request for the workspace: `GET /api/workspaces/{slug}/liviere/activity/missing-summaries/` →
+`{"counts": {project_id: n}}`, the projects where you are an admin or member with both switches on) use the same
+rules. **Dismissing** a day ("needs no summary") is possible in the app only, for admins and members – API keys and
+`plane-log` cannot: `POST .../liviere/activity/summaries/missing/dismiss/` with `{"dates": [...]}` (days before
+today) or `{"all": true}` (every day missing at that moment) → `{"dismissed": n, "dates": [...]}` (newly dismissed
+days), `POST .../missing/undismiss/` `{"dates": [...]}` → `{"restored": n}`, `GET .../missing/dismissed/`
+(`from`/`to`) → who dismissed which day and when. The list and the counter take the same number of database queries
+whatever the number of days or projects (the actions are grouped by local day in the database).
+`plane-log summary missing -p ORD` lists the missing days one per line (date, first–last activity, number of events),
+nothing on standard output when there are none (`wc -l` gives 0; the message goes to standard error), one sentence
+on standard error when the reminders are off; `--json` prints the response.
+
 ### Time report (`/api/v1/.../projects/{id}/activity/report/`)
 
 How much time went into one project in a period, for weekly and monthly reports. The grid of the page keeps
