@@ -162,8 +162,9 @@ def missing_days(projects, start=None, end=None):
         ActivitySummaryDismissal,
     )
 
-    projects = [project for project in projects if project.kinds]
+    # Every project gets an entry; one counting no kinds has no activity, so no missing day
     result = {project.project_id: {} for project in projects}
+    projects = [project for project in projects if project.kinds]
     if not projects:
         return result
     by_id = {project.project_id: project for project in projects}
@@ -284,12 +285,15 @@ def parse_limit(value):
     return limit
 
 
-def parse_dates(value, today):
-    """Distinct past dates of a dismiss/undismiss request, newest first."""
+def parse_dates(value, today, limit=MAX_DATES):
+    """
+    Distinct past dates of a dismiss/undismiss request, newest first. Undismissing has no `limit`: undoing
+    "dismiss all" sends back every day it dismissed.
+    """
     if not isinstance(value, list) or not value:
         raise InvalidMissingParams("'dates' must be a non-empty list of dates (YYYY-MM-DD)")
-    if len(value) > MAX_DATES:
-        raise InvalidMissingParams(f"At most {MAX_DATES} dates at once")
+    if limit is not None and len(value) > limit:
+        raise InvalidMissingParams(f"At most {limit} dates at once")
     days = set()
     for item in value:
         try:

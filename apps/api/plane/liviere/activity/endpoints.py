@@ -404,7 +404,7 @@ class ActivityHandlers:
             return invalid
         project = self._project_days(project_id)
         try:
-            days = parse_dates(request.data.get("dates"), project.today)
+            days = parse_dates(request.data.get("dates"), project.today, limit=None)
         except InvalidMissingParams as e:
             return bad_request(e)
         restored, _ = ActivitySummaryDismissal.objects.filter(project_id=project_id, day__in=days).delete()

@@ -16,7 +16,7 @@ import { ConfirmDialog } from "@plane/blocks/dialog";
 import { setToast } from "@plane/blocks/toast";
 import { useTranslation } from "@plane/i18n";
 import { projectActivityService } from "./activity.service";
-import { bannerDays, hiddenDays } from "./missing";
+import { bannerDays, dismissAllBody, hiddenDays } from "./missing";
 import type { TMissingDay } from "./types";
 import { refreshMissingSummaries, useMissingSummaries } from "./use-activity";
 
@@ -148,7 +148,7 @@ export function ActivityMissingBanner(props: Props) {
       <ConfirmDialog
         isOpen={confirming}
         handleClose={() => setConfirming(false)}
-        handleSubmit={() => void dismiss({ all: true })}
+        handleSubmit={() => void dismiss(dismissAllBody(data))}
         isSubmitting={isDismissing}
         variant="primary"
         title={t("liviere.activity.missing.dismiss_all_title")}

@@ -30,9 +30,10 @@ const SKIPPED_STYLE: React.CSSProperties = {
   backgroundImage: "repeating-linear-gradient(135deg, transparent 0 2px, rgb(127 127 127 / 0.6) 2px 3px)",
 };
 const HOUR_LABEL_EVERY = 3;
-// Day label, then the 96 quarters; the quarters share the width, so the whole day fits on screen
+// Day label, then the 96 quarters; the quarters share the width, so the whole day fits on screen. The label column
+// also fits the dot of a day without a summary next to the longest label (e.g. "niedz., 22.11").
 const GRID_STYLE: React.CSSProperties = {
-  gridTemplateColumns: `82px repeat(${SLOTS_PER_DAY}, minmax(5px, 1fr))`,
+  gridTemplateColumns: `96px repeat(${SLOTS_PER_DAY}, minmax(5px, 1fr))`,
   columnGap: "2px",
 };
 

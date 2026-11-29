@@ -442,6 +442,35 @@ class TestDismissing:
             assert client.post(_app(project, path), body, format="json").status_code == status.HTTP_400_BAD_REQUEST
         assert ActivitySummaryDismissal.objects.count() == 0
 
+    def test_a_project_counting_no_kinds(self, project, create_user):
+        # Nothing counts as activity, so nothing is missing; the switches still say whether reminders are on
+        ProjectActivitySettings.objects.filter(project=project).update(kinds=[])
+        _event(project, create_user, "2026-11-19", "10:00")
+        client = _session_client(create_user)
+        body = _missing_at(client, _app(project))
+        assert (body["enabled"], body["total"], body["results"]) == (True, 0, [])
+        body = _missing(_key_client(create_user), project)
+        assert (body["enabled"], body["total"]) == (True, 0)
+        response = client.post(_app(project, "summaries/missing/dismiss"), {"all": True}, format="json")
+        assert (response.status_code, response.json()) == (status.HTTP_200_OK, {"dismissed": 0, "dates": []})
+        assert client.get(_counts_url(project.workspace)).json() == {"counts": {str(project.id): 0}}
+
+    def test_undoing_more_than_a_thousand_days(self, project, create_user):
+        start = date(2026, 11, 19)
+        days = [start - timedelta(days=offset) for offset in range(1200)]
+        ActivitySummaryDismissal.objects.bulk_create(
+            ActivitySummaryDismissal(workspace=project.workspace, project=project, day=day, dismissed_by=create_user)
+            for day in days
+        )
+        client = _session_client(create_user)
+        dates = [day.isoformat() for day in days]
+        # Dismissing takes at most 1000 dates at once; undoing "dismiss all" sends every day back
+        too_many = client.post(_app(project, "summaries/missing/dismiss"), {"dates": dates}, format="json")
+        assert too_many.status_code == status.HTTP_400_BAD_REQUEST
+        response = client.post(_app(project, "summaries/missing/undismiss"), {"dates": dates}, format="json")
+        assert response.json() == {"restored": 1200}
+        assert ActivitySummaryDismissal.objects.count() == 0
+
     def test_hard_delete_of_a_project_with_dismissals(self, project, create_user):
         _dismiss(project, create_user, "2026-11-17")
         # The nightly hard_delete of a deleted project takes the dismissals with it

@@ -226,8 +226,9 @@ project navigation (one request for the workspace: `GET /api/workspaces/{slug}/l
 `{"counts": {project_id: n}}`, the projects where you are an admin or member with both switches on) use the same
 rules. **Dismissing** a day ("needs no summary") is possible in the app only, for admins and members – API keys and
 `plane-log` cannot: `POST .../liviere/activity/summaries/missing/dismiss/` with `{"dates": [...]}` (days before
-today) or `{"all": true}` (every day missing at that moment) → `{"dismissed": n, "dates": [...]}` (newly dismissed
-days), `POST .../missing/undismiss/` `{"dates": [...]}` → `{"restored": n}`, `GET .../missing/dismissed/`
+today, at most 1000) or `{"all": true}` (every day missing at that moment) → `{"dismissed": n, "dates": [...]}` (newly dismissed
+days), `POST .../missing/undismiss/` `{"dates": [...]}` (any number, so undoing a large "dismiss all" works) →
+`{"restored": n}`, `GET .../missing/dismissed/`
 (`from`/`to`) → who dismissed which day and when. The list and the counter take the same number of database queries
 whatever the number of days or projects (the actions are grouped by local day in the database).
 `plane-log summary missing -p ORD` lists the missing days one per line (date, first–last activity, number of events),
@@ -236,7 +237,8 @@ on standard error when the reminders are off; `--json` prints the response.
 
 On the _Activity_ page (grid and _Summaries_ views) a banner lists the missing days, the newest few and _Show all_:
 a date opens the summary editor of that day, the cross next to it marks it as not needing a summary, _Dismiss all_
-asks first with the number of days; a toast can undo a dismissal. The grid marks missing days with an amber dot at
+asks first with the number of days and sends the dates it showed (`all` only when the list is cut at 1000), so a day
+that became missing meanwhile is not dismissed unseen; a toast can undo a dismissal. The grid marks missing days with an amber dot at
 their date (it opens the editor too), and the _Summaries_ view lists dismissed days of its period with _Restore_. The
 project navigation shows the number next to _Activity_ (`count` of `TNavigationItem`, hook points in
 `components/workspace/sidebar/project-navigation.tsx` and `components/navigation/tab-navigation-{root,visible-item,

@@ -24,5 +24,15 @@ export const hiddenDays = (days: readonly TDay[], limit = BANNER_DAYS): number =
 export const missingDatesIn = (days: readonly TDay[], from: string, to: string): Set<string> =>
   new Set(days.filter((day) => day.date >= from && day.date <= to).map((day) => day.date));
 
+/**
+ * The body of "dismiss all": the dates the person was shown when every missing day is loaded, so a day that became
+ * missing meanwhile (e.g. after midnight) is not dismissed unseen; `all` only when the list is cut by the API limit.
+ */
+export const dismissAllBody = (missing: {
+  total: number;
+  results: readonly TDay[];
+}): { dates: string[] } | { all: true } =>
+  missing.total <= missing.results.length ? { dates: missing.results.map((day) => day.date) } : { all: true };
+
 /** A navigation label with its counter, for the tab navigation that only takes text: "Activity (2)". */
 export const labelWithCount = (label: string, count?: number): string => (count ? `${label} (${count})` : label);
