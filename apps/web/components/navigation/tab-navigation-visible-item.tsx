@@ -18,6 +18,7 @@ import { Icon } from "@makeplane/propel/components/icon";
 import type { TNavigationItem } from "./tab-navigation-root";
 import type { TTabPreferences } from "./tab-navigation-utils";
 import { UnderlineTabLink } from "./underline-tab-link";
+import { labelWithCount } from "@/liviere/activity/missing"; // Liviere/plane fork
 
 export type TTabNavigationVisibleItemProps = {
   item: TNavigationItem;
@@ -47,7 +48,11 @@ export function TabNavigationVisibleItem({
         <ContextMenu>
           {/* The active underline is Propel's `TabsIndicator`, drawn by the enclosing `TabsList`. */}
           <ContextMenuTrigger render={<div />}>
-            <UnderlineTabLink value={item.key} label={t(item.i18n_key)} to={item.href} />
+            <UnderlineTabLink
+              value={item.key}
+              label={labelWithCount(t(item.i18n_key), item.count)} // Liviere/plane fork
+              to={item.href}
+            />
           </ContextMenuTrigger>
           <ContextMenuContent>
             <ContextMenuItem

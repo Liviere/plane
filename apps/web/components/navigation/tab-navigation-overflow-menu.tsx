@@ -22,6 +22,7 @@ import { Icon } from "@makeplane/propel/components/icon";
 // local imports
 import type { TNavigationItem } from "./tab-navigation-root";
 import type { TTabPreferences } from "./tab-navigation-utils";
+import { labelWithCount } from "@/liviere/activity/missing"; // Liviere/plane fork
 
 type Props = {
   overflowItems: TNavigationItem[];
@@ -63,7 +64,7 @@ export function TabNavigationOverflowMenu({ overflowItems, isActive, tabPreferen
             <React.Fragment key={`${item.key}-overflow-${itemIsActive ? "active" : "inactive"}`}>
               <MenuItem
                 render={<Link to={item.href} />}
-                label={t(item.i18n_key)}
+                label={labelWithCount(t(item.i18n_key), item.count)} // Liviere/plane fork
                 trailing={isDefault ? <Icon icon={DefaultTabOutline} size="sm" /> : undefined}
               />
               <MenuSubmenu>

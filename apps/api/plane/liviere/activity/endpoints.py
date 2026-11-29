@@ -22,6 +22,16 @@ from rest_framework.response import Response
 # Module imports
 from plane.liviere.activity.kinds import CATALOG, LOG_ENTRY, parse_kinds
 from plane.liviere.activity.logs import InvalidLog, is_project_admin, log_changes
+from plane.liviere.activity.missing import (
+    InvalidMissingParams,
+    MAX_LIMIT,
+    missing_days,
+    parse_dates,
+    parse_limit,
+    parse_range,
+    projects_days,
+    serialize_missing,
+)
 from plane.liviere.activity.queries import (
     InvalidParams,
     event_range,
@@ -43,7 +53,13 @@ from plane.liviere.activity.report_labels import DEFAULT_LANGUAGE, LANGUAGES
 from plane.liviere.activity.skips import InvalidSkipPeriod, serialize_skip, skip_changes, skip_periods
 from plane.liviere.activity.summaries import InvalidSummary, serialize_summary, summary_day, summary_text
 from plane.db.models import Profile, Project
-from plane.liviere.models import ActivityDaySummary, ActivityEvent, ActivitySkipPeriod, ProjectActivitySettings
+from plane.liviere.models import (
+    ActivityDaySummary,
+    ActivityEvent,
+    ActivitySkipPeriod,
+    ActivitySummaryDismissal,
+    ProjectActivitySettings,
+)
 
 SERIES_FIELDS = {"series_gap_minutes": SERIES_GAP_RANGE, "series_padding_minutes": SERIES_PADDING_RANGE}
 
@@ -65,6 +81,7 @@ def settings_payload(project_settings_obj):
         "kinds": project_settings_obj.kinds,
         "series_gap_minutes": project_settings_obj.series_gap_minutes,
         "series_padding_minutes": project_settings_obj.series_padding_minutes,
+        "remind_missing_summaries": project_settings_obj.remind_missing_summaries,
         "catalog": [
             {"group": group, "kinds": [{"key": key, "default": default} for key, default in kinds]}
             for group, kinds in CATALOG
@@ -112,6 +129,10 @@ class ActivityHandlers:
             if not isinstance(data["enabled"], bool):
                 return bad_request("'enabled' must be true or false")
             changes["enabled"] = data["enabled"]
+        if "remind_missing_summaries" in data:
+            if not isinstance(data["remind_missing_summaries"], bool):
+                return bad_request("'remind_missing_summaries' must be true or false")
+            changes["remind_missing_summaries"] = data["remind_missing_summaries"]
         if "kinds" in data:
             if not isinstance(data["kinds"], list):
                 return bad_request("'kinds' must be a list of activity kinds")
@@ -134,7 +155,8 @@ class ActivityHandlers:
             return bad_request("'series_padding_minutes' must not be greater than 'series_gap_minutes'")
         if not changes:
             return bad_request(
-                "Nothing to change: send 'enabled', 'kinds', 'series_gap_minutes' and/or 'series_padding_minutes'"
+                "Nothing to change: send 'enabled', 'kinds', 'series_gap_minutes', 'series_padding_minutes'"
+                " and/or 'remind_missing_summaries'"
             )
 
         obj, _ = ProjectActivitySettings.objects.update_or_create(
@@ -326,6 +348,96 @@ class ActivityHandlers:
             return denied
         summary.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    # Missing day summaries (plane/liviere/activity/missing.py)
+
+    def _project_days(self, project_id):
+        return projects_days([project_settings(project_id)])[0]
+
+    def get_missing(self, request, project_id):
+        """Missing days, newest first: an empty list with "enabled": false when the reminders are off."""
+        try:
+            start, end = parse_range(request.query_params)
+            limit = parse_limit(request.query_params.get("limit"))
+        except InvalidMissingParams as e:
+            return bad_request(e)
+        project = self._project_days(project_id)
+        days = missing_days([project], start, end)[project_id] if project.enabled else {}
+        return Response(serialize_missing(project, days, limit), status=status.HTTP_200_OK)
+
+    def dismiss_missing(self, request, project_id):
+        """
+        Mark days as needing no summary: `dates`, or `all` for every day missing right now (whether reminders
+        are on or not). Returns the newly dismissed days.
+        """
+        invalid = not_an_object(request)
+        if invalid:
+            return invalid
+        project = self._project_days(project_id)
+        if request.data.get("all") is True:
+            days = sorted(missing_days([project])[project_id], reverse=True)
+        else:
+            try:
+                days = parse_dates(request.data.get("dates"), project.today)
+            except InvalidMissingParams as e:
+                return bad_request(e)
+        existing = set(
+            ActivitySummaryDismissal.objects.filter(project_id=project_id, day__in=days).values_list("day", flat=True)
+        )
+        new_days = [day for day in days if day not in existing]
+        ActivitySummaryDismissal.objects.bulk_create(
+            [
+                ActivitySummaryDismissal(
+                    workspace_id=project.workspace_id, project_id=project_id, day=day, dismissed_by=request.user
+                )
+                for day in new_days
+            ],
+            ignore_conflicts=True,
+        )
+        return Response(
+            {"dismissed": len(new_days), "dates": [day.isoformat() for day in new_days]}, status=status.HTTP_200_OK
+        )
+
+    def undismiss_missing(self, request, project_id):
+        invalid = not_an_object(request)
+        if invalid:
+            return invalid
+        project = self._project_days(project_id)
+        try:
+            days = parse_dates(request.data.get("dates"), project.today, limit=None)
+        except InvalidMissingParams as e:
+            return bad_request(e)
+        restored, _ = ActivitySummaryDismissal.objects.filter(project_id=project_id, day__in=days).delete()
+        return Response({"restored": restored}, status=status.HTTP_200_OK)
+
+    def list_dismissed(self, request, project_id):
+        """Dismissed days (optionally `from`/`to`), newest first, at most MAX_LIMIT."""
+        try:
+            start, end = parse_range(request.query_params)
+        except InvalidMissingParams as e:
+            return bad_request(e)
+        rows = ActivitySummaryDismissal.objects.filter(project_id=project_id).select_related("dismissed_by")
+        if start:
+            rows = rows.filter(day__gte=start)
+        if end:
+            rows = rows.filter(day__lte=end)
+        return Response(
+            {
+                "results": [
+                    {
+                        "date": row.day.isoformat(),
+                        "dismissed_by": (
+                            {"id": str(row.dismissed_by_id), "display_name": row.dismissed_by.display_name}
+                            if row.dismissed_by_id
+                            else None
+                        ),
+                        "dismissed_at": row.created_at.isoformat(),
+                    }
+                    for row in rows.order_by("-day")[:MAX_LIMIT]
+                ]
+            },
+            status=status.HTTP_200_OK,
+        )
 
     # Log entries
 

@@ -18,6 +18,8 @@ import type {
   TActivityReport,
   TActivitySettings,
   TDaySummary,
+  TDismissedDay,
+  TMissingSummaries,
   TReportExport,
   TSkipPeriod,
   TSkipPeriodInput,
@@ -73,7 +75,12 @@ export class ProjectActivityService extends APIService {
   async updateSettings(
     workspaceSlug: string,
     projectId: string,
-    data: Partial<Pick<TActivitySettings, "enabled" | "kinds" | "series_gap_minutes" | "series_padding_minutes">>
+    data: Partial<
+      Pick<
+        TActivitySettings,
+        "enabled" | "kinds" | "series_gap_minutes" | "series_padding_minutes" | "remind_missing_summaries"
+      >
+    >
   ): Promise<TActivitySettings> {
     return this.patch(this.projectUrl(workspaceSlug, projectId, "settings"), data)
       .then((response) => response?.data)
@@ -152,6 +159,55 @@ export class ProjectActivityService extends APIService {
   async deleteSummary(workspaceSlug: string, projectId: string, id: number): Promise<void> {
     return this.delete(`${this.projectUrl(workspaceSlug, projectId, "summaries")}${id}/`)
       .then(() => undefined)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  /** Missing day summaries of the project, newest first (at most `limit`; `total` counts them all). */
+  async getMissingSummaries(workspaceSlug: string, projectId: string, limit: number): Promise<TMissingSummaries> {
+    return this.get(this.projectUrl(workspaceSlug, projectId, "summaries/missing"), { params: { limit } })
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  /** Marks days as needing no summary (`all`: every day missing now); returns the newly dismissed days. */
+  async dismissMissing(
+    workspaceSlug: string,
+    projectId: string,
+    data: { dates: string[] } | { all: true }
+  ): Promise<{ dismissed: number; dates: string[] }> {
+    return this.post(this.projectUrl(workspaceSlug, projectId, "summaries/missing/dismiss"), data)
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async undismissMissing(workspaceSlug: string, projectId: string, dates: string[]): Promise<{ restored: number }> {
+    return this.post(this.projectUrl(workspaceSlug, projectId, "summaries/missing/undismiss"), { dates })
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async getDismissedDays(workspaceSlug: string, projectId: string, query: TActivityQuery): Promise<TDismissedDay[]> {
+    return this.get(this.projectUrl(workspaceSlug, projectId, "summaries/missing/dismissed"), {
+      params: { from: query.from, to: query.to },
+    })
+      .then((response) => response?.data?.results ?? [])
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  /** Missing summaries per project of the workspace (projects with the reminders on), for the navigation. */
+  async getMissingSummaryCounts(workspaceSlug: string): Promise<Record<string, number>> {
+    return this.get(`/api/workspaces/${workspaceSlug}/liviere/activity/missing-summaries/`)
+      .then((response) => response?.data?.counts ?? {})
       .catch((error) => {
         throw error?.response?.data;
       });

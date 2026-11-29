@@ -77,6 +77,8 @@ class ProjectActivitySettings(models.Model):
     # from its first action to its last one plus the padding
     series_gap_minutes = models.PositiveSmallIntegerField(default=15)
     series_padding_minutes = models.PositiveSmallIntegerField(default=5)
+    # Remind about past days with activity but without a day summary (plane/liviere/activity/missing.py)
+    remind_missing_summaries = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
 
@@ -132,6 +134,25 @@ class ActivitySkipPeriod(models.Model):
     class Meta:
         db_table = "liviere_activity_skip_periods"
         indexes = [models.Index(fields=["project", "starts_at"], name="liviere_skip_project_start")]
+
+
+class ActivitySummaryDismissal(models.Model):
+    """
+    A past day of a project marked as not needing a day summary, so it is no longer reported as missing
+    (plane/liviere/activity/missing.py). Set and removed in the app only. One per project and local day.
+    """
+
+    id = models.BigAutoField(primary_key=True)
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="+")
+    # Local date in the project time zone
+    day = models.DateField()
+    dismissed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "liviere_activity_summary_dismissals"
+        constraints = [models.UniqueConstraint(fields=["project", "day"], name="liviere_summary_dismissal_day")]
 
 
 class WorkItemOpen(models.Model):

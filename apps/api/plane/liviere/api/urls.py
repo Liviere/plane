@@ -12,6 +12,7 @@ from .activity import (
     ProjectActivityHeatmapAPIEndpoint,
     ProjectActivityLogDetailAPIEndpoint,
     ProjectActivityLogsAPIEndpoint,
+    ProjectActivityMissingSummariesAPIEndpoint,
     ProjectActivityReportAPIEndpoint,
     ProjectActivitySkipPeriodsAPIEndpoint,
     ProjectActivitySummariesAPIEndpoint,
@@ -78,6 +79,11 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/activity/summaries/",
         ProjectActivitySummariesAPIEndpoint.as_view(http_method_names=["get", "post"]),
         name="liviere-project-activity-summaries-v1",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/activity/summaries/missing/",
+        ProjectActivityMissingSummariesAPIEndpoint.as_view(http_method_names=["get"]),
+        name="liviere-project-activity-missing-summaries-v1",
     ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/activity/summaries/<int:summary_id>/",

@@ -14,6 +14,7 @@ from plane.app.permissions import ROLE, allow_permission
 from plane.app.views.base import BaseAPIView
 from plane.db.models import ProjectMember
 from plane.liviere.activity.endpoints import ActivityHandlers
+from plane.liviere.activity.missing import missing_days, projects_days
 from plane.liviere.models import ProjectActivitySettings
 
 
@@ -59,6 +60,55 @@ class ActivityEnabledProjectsEndpoint(BaseAPIView):
             "project_id", flat=True
         )
         return Response({"project_ids": [str(project_id) for project_id in enabled]}, status=status.HTTP_200_OK)
+
+
+class MissingSummaryCountsEndpoint(BaseAPIView):
+    """
+    Missing day summaries per project of the workspace (sidebar counter): projects where the user is an active
+    admin or member and both "Activity" and its reminders are on. One request for the whole sidebar.
+    """
+
+    def get(self, request, slug):
+        project_ids = ProjectMember.objects.filter(
+            workspace__slug=slug,
+            member=request.user,
+            is_active=True,
+            role__in=[ROLE.ADMIN.value, ROLE.MEMBER.value],
+        ).values("project_id")
+        rows = ProjectActivitySettings.objects.filter(
+            project_id__in=project_ids, enabled=True, remind_missing_summaries=True
+        )
+        days = missing_days(projects_days(rows))
+        return Response(
+            {"counts": {str(project_id): len(missing) for project_id, missing in days.items()}},
+            status=status.HTTP_200_OK,
+        )
+
+
+class ProjectActivityMissingSummariesEndpoint(ActivityHandlers, BaseAPIView):
+    @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    def get(self, request, slug, project_id):
+        return self.get_missing(request, project_id)
+
+
+class ProjectActivityMissingDismissEndpoint(ActivityHandlers, BaseAPIView):
+    """Session only: API keys cannot dismiss days (agents write the summaries instead)."""
+
+    @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    def post(self, request, slug, project_id):
+        return self.dismiss_missing(request, project_id)
+
+
+class ProjectActivityMissingUndismissEndpoint(ActivityHandlers, BaseAPIView):
+    @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    def post(self, request, slug, project_id):
+        return self.undismiss_missing(request, project_id)
+
+
+class ProjectActivityMissingDismissedEndpoint(ActivityHandlers, BaseAPIView):
+    @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    def get(self, request, slug, project_id):
+        return self.list_dismissed(request, project_id)
 
 
 class ProjectActivitySkipPeriodsEndpoint(ActivityHandlers, BaseAPIView):

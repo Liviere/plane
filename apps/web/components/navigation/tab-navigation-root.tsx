@@ -29,6 +29,7 @@ import { useProjectActions } from "./use-project-actions";
 import { useResponsiveTabLayout } from "./use-responsive-tab-layout";
 import { useTabPreferences } from "./use-tab-preferences";
 import { useNavigationItems } from "./use-navigation-items";
+import { labelWithCount } from "@/liviere/activity/missing"; // Liviere/plane fork
 
 // Local type definition for navigation items with app-specific fields
 export type TNavigationItem = {
@@ -40,6 +41,7 @@ export type TNavigationItem = {
   sortOrder: number;
   i18n_key: string;
   key: string;
+  count?: number; // Liviere/plane fork: a counter next to the item (missing day summaries of "Activity")
 };
 
 type TTabNavigationRootProps = {
@@ -245,7 +247,11 @@ export const TabNavigationRoot = observer(function TabNavigationRoot(props: TTab
                           }}
                           className="inline-block"
                         >
-                          <UnderlineTabLink value={item.key} label={t(item.i18n_key)} to={item.href} />
+                          <UnderlineTabLink
+                            value={item.key}
+                            label={labelWithCount(t(item.i18n_key), item.count)} // Liviere/plane fork
+                            to={item.href}
+                          />
                         </div>
                       );
                     })}

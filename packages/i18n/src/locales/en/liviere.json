@@ -47,7 +47,9 @@
         "series_gap": "Gap between series (min)",
         "series_gap_description": "Actions closer than this join one series (1–120).",
         "series_padding": "Time added to a series (min)",
-        "series_padding_description": "A series lasts from its first to its last action plus this time, so a single action counts this long (0–60, not more than the gap)."
+        "series_padding_description": "A series lasts from its first to its last action plus this time, so a single action counts this long (0–60, not more than the gap).",
+        "reminders_title": "Remind about missing summaries",
+        "reminders_description": "Past days with activity but no day summary show up on the Activity page and as a counter next to Activity in the project navigation. AI agents list them with plane-log summary missing."
       },
       "groups": {
         "issues": "Work items",
@@ -185,6 +187,28 @@
         "empty_title": "No day summaries in this range",
         "empty_description": "Write what happened on a day in a few sentences, or let AI agents do it with plane-log summary add.",
         "read_error": "Couldn't check your summary of this day, so saving is blocked. Pick the date again or try later."
+      },
+      "missing": {
+        "title": "{count, plural, one {# day without a summary} other {# days without a summary}}",
+        "description": "These days had activity in the project but nobody wrote a day summary. Pick a day to write it, or mark it as not needing one.",
+        "write": "Write a summary of {date}",
+        "day_details": "{count, plural, one {# action} other {# actions}}, {from}–{to}",
+        "dismiss": "Doesn't need a summary",
+        "dismiss_day": "Mark {date} as not needing a summary",
+        "dismiss_all": "Dismiss all",
+        "dismiss_all_title": "Dismiss all days without a summary",
+        "dismiss_all_confirm": "{count, plural, one {# day} other {# days}} will no longer be reported as missing a summary. You can restore each of them in the Summaries view.",
+        "dismissing": "Dismissing",
+        "dismissed": "{count, plural, one {# day marked as not needing a summary} other {# days marked as not needing a summary}}",
+        "undo": "Undo",
+        "dismiss_error": "Couldn't mark the days. Try again.",
+        "show_all": "Show all ({count})",
+        "show_less": "Show less",
+        "marker": "No day summary",
+        "dismissed_label": "Doesn't need a summary",
+        "dismissed_by": "Marked by {name} on {date}",
+        "restore": "Restore",
+        "restore_error": "Couldn't restore the day. Try again."
       },
       "skipped": {
         "title": "Skipped periods",

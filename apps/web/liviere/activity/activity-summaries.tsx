@@ -6,7 +6,8 @@
 
 // Liviere/plane fork: the "Summaries" view of the Activity page (?view=summaries). Day summaries of the chosen
 // period, newest day first: one per day and author, written here or by AI agents (API, plane-log). Saving
-// your summary of a day that already has one replaces it, as the API does.
+// your summary of a day that already has one replaces it, as the API does. Days marked as not needing a summary
+// (missing summaries, LS-20) are listed too, and can be restored here.
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@makeplane/propel/components/button";
@@ -30,8 +31,8 @@ import { Loader } from "@plane/blocks/skeleton";
 import { setToast } from "@plane/blocks/toast";
 import { useTranslation } from "@plane/i18n";
 import { projectActivityService } from "./activity.service";
-import type { TActivityQuery, TDaySummary } from "./types";
-import { refreshDaySummaries, useDaySummaries } from "./use-activity";
+import type { TActivityQuery, TDaySummary, TDismissedDay } from "./types";
+import { refreshDaySummaries, refreshMissingSummaries, useDaySummaries, useDismissedDays } from "./use-activity";
 
 const MAX_TEXT_LENGTH = 8000;
 
@@ -50,6 +51,8 @@ export function ActivitySummaries(props: Props) {
   const { workspaceSlug, projectId, query, locale, today, currentUserId, isAdmin } = props;
   const { t } = useTranslation();
   const { data: summaries, error, isLoading } = useDaySummaries(workspaceSlug, projectId, query);
+  const { data: dismissed } = useDismissedDays(workspaceSlug, projectId, query);
+  const [restoring, setRestoring] = useState<string | null>(null);
   // null closed, {} new summary, {summary} change
   const [dialog, setDialog] = useState<{ summary?: TDaySummary } | null>(null);
   const [deleting, setDeleting] = useState<TDaySummary | null>(null);
@@ -57,12 +60,31 @@ export function ActivitySummaries(props: Props) {
   const dayTitle = new Intl.DateTimeFormat(locale, { dateStyle: "full", timeZone: "UTC" });
   const canChange = (summary: TDaySummary) => isAdmin || (!!currentUserId && summary.author?.id === currentUserId);
 
-  const days: { date: string; summaries: TDaySummary[] }[] = [];
+  // Summaries come newest day first; dismissed days of the range join them (a day may have both)
+  const byDate = new Map<string, { date: string; summaries: TDaySummary[]; dismissed?: TDismissedDay }>();
   for (const summary of summaries ?? []) {
-    const last = days[days.length - 1];
-    if (last?.date === summary.date) last.summaries.push(summary);
-    else days.push({ date: summary.date, summaries: [summary] });
+    const day = byDate.get(summary.date) ?? { date: summary.date, summaries: [] };
+    day.summaries.push(summary);
+    byDate.set(summary.date, day);
   }
+  for (const day of dismissed ?? []) {
+    byDate.set(day.date, { date: day.date, summaries: byDate.get(day.date)?.summaries ?? [], dismissed: day });
+  }
+  // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh copy made by the spread
+  const days = [...byDate.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
+  const markedOn = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: query.tz });
+
+  const restore = async (date: string) => {
+    setRestoring(date);
+    try {
+      await projectActivityService.undismissMissing(workspaceSlug, projectId, [date]);
+      await refreshMissingSummaries(projectId);
+    } catch {
+      setToast({ type: "error", title: t("error"), message: t("liviere.activity.missing.restore_error") });
+    } finally {
+      setRestoring(null);
+    }
+  };
 
   const deleteSummary = async () => {
     if (!deleting) return;
@@ -113,6 +135,25 @@ export function ActivitySummaries(props: Props) {
             <h3 className="border-b border-subtle py-2 text-13 font-medium text-primary">
               {dayTitle.format(new Date(`${day.date}T00:00:00Z`))}
             </h3>
+            {day.dismissed && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-subtle px-1 py-2 text-12">
+                <span className="font-medium text-secondary">{t("liviere.activity.missing.dismissed_label")}</span>
+                <span className="text-tertiary">
+                  {t("liviere.activity.missing.dismissed_by", {
+                    name: day.dismissed.dismissed_by?.display_name ?? t("liviere.activity.report.unknown_person"),
+                    date: markedOn.format(new Date(day.dismissed.dismissed_at)),
+                  })}
+                </span>
+                <button
+                  type="button"
+                  className="text-secondary hover:text-primary hover:underline disabled:opacity-50"
+                  disabled={restoring === day.date}
+                  onClick={() => void restore(day.date)}
+                >
+                  {t("liviere.activity.missing.restore")}
+                </button>
+              </div>
+            )}
             <ul>
               {day.summaries.map((summary) => (
                 <li key={summary.id} className="group flex gap-3 border-b border-subtle px-1 py-3">
@@ -177,16 +218,18 @@ type ModalProps = {
   projectId: string;
   // The summary to change (its day stays); without it, your summary of the chosen day
   summary?: TDaySummary;
+  // The day a new summary starts on (default today), e.g. a missing day picked in the banner
+  initialDate?: string;
   today: string;
   timeZone: string;
   currentUserId: string | undefined;
   onClose: () => void;
 };
 
-function SummaryModal(props: ModalProps) {
-  const { workspaceSlug, projectId, summary, today, timeZone, currentUserId, onClose } = props;
+export function SummaryModal(props: ModalProps) {
+  const { workspaceSlug, projectId, summary, initialDate, today, timeZone, currentUserId, onClose } = props;
   const { t } = useTranslation();
-  const [date, setDate] = useState(summary?.date ?? today);
+  const [date, setDate] = useState(summary?.date ?? initialDate ?? today);
   const [text, setText] = useState(summary?.text ?? "");
   // The text was typed (or changed) by the person: a summary read from the API never replaces it
   const dirty = useRef(false);

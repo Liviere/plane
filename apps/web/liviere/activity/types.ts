@@ -60,6 +60,8 @@ export type TActivitySettings = {
   // Time report: actions closer than the gap join a series lasting until the last action plus the padding
   series_gap_minutes: number;
   series_padding_minutes: number;
+  // Remind about past days with activity but without a day summary
+  remind_missing_summaries: boolean;
   catalog: { group: string; kinds: { key: string; default: boolean }[] }[];
 };
 
@@ -137,6 +139,31 @@ export type TDaySummary = {
   text: string;
   created_at: string;
   updated_at: string;
+};
+
+// Missing day summaries (apps/api/plane/liviere/activity/missing.py): past days with counted activity and
+// neither a summary nor a dismissal
+
+export type TMissingDay = {
+  date: string; // local date in the project time zone
+  events: number;
+  log_entries: number;
+  first_at: string;
+  last_at: string;
+};
+
+export type TMissingSummaries = {
+  enabled: boolean;
+  timezone: string;
+  today: string;
+  total: number;
+  results: TMissingDay[]; // newest first
+};
+
+export type TDismissedDay = {
+  date: string;
+  dismissed_by: { id: string; display_name: string } | null;
+  dismissed_at: string;
 };
 
 // Skipped periods (apps/api/plane/liviere/activity/skips.py): left out of the time report, marked on the grid

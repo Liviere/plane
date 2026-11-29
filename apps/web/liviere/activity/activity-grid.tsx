@@ -7,6 +7,7 @@
 // Liviere/plane fork: the heatmap itself. Up to 90 × 96 cells, so a single hover card follows the pointer
 // instead of a tooltip component per cell. The current quarter has an amber outline; later quarters of today
 // are dimmed; quarters of skipped periods are hatched (the time report leaves them out, the grid still counts).
+// Days without a day summary (missing summaries, LS-20) have an amber dot at their date, which opens the editor.
 
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "@plane/i18n";
@@ -29,9 +30,10 @@ const SKIPPED_STYLE: React.CSSProperties = {
   backgroundImage: "repeating-linear-gradient(135deg, transparent 0 2px, rgb(127 127 127 / 0.6) 2px 3px)",
 };
 const HOUR_LABEL_EVERY = 3;
-// Day label, then the 96 quarters; the quarters share the width, so the whole day fits on screen
+// Day label, then the 96 quarters; the quarters share the width, so the whole day fits on screen. The label column
+// also fits the dot of a day without a summary next to the longest label (e.g. "niedz., 22.11").
 const GRID_STYLE: React.CSSProperties = {
-  gridTemplateColumns: `82px repeat(${SLOTS_PER_DAY}, minmax(5px, 1fr))`,
+  gridTemplateColumns: `96px repeat(${SLOTS_PER_DAY}, minmax(5px, 1fr))`,
   columnGap: "2px",
 };
 
@@ -43,6 +45,9 @@ type Props = {
   onSelect: (bucket: TSelectedBucket | null) => void;
   // bucketKey of the quarters in skipped periods
   skipped?: Set<string>;
+  // Dates without a day summary, and what picking one does (opens the summary editor of that day)
+  missing?: Set<string>;
+  onMissingDay?: (date: string) => void;
 };
 
 type THover = { date: string; slot: number; x: number; y: number };
@@ -54,7 +59,7 @@ const cellFromEvent = (event: React.MouseEvent): { date: string; slot: number } 
 };
 
 export function ActivityGrid(props: Props) {
-  const { heatmap, locale, now, selected, onSelect, skipped } = props;
+  const { heatmap, locale, now, selected, onSelect, skipped, missing, onMissingDay } = props;
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<THover | null>(null);
@@ -113,7 +118,20 @@ export function ActivityGrid(props: Props) {
           >
             {days.map((date) => (
               <div key={date} role="row" className="grid items-center" style={GRID_STYLE}>
-                <span className="pr-2 text-right text-11 whitespace-nowrap text-tertiary">{dayLabel(date)}</span>
+                {missing?.has(date) ? (
+                  <button
+                    type="button"
+                    className="flex items-center justify-end gap-1 pr-2 text-11 font-medium whitespace-nowrap text-warning-primary hover:underline"
+                    title={t("liviere.activity.missing.marker")}
+                    aria-label={`${dayLabel(date)}: ${t("liviere.activity.missing.marker")}`}
+                    onClick={() => onMissingDay?.(date)}
+                  >
+                    <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warning-primary" />
+                    {dayLabel(date)}
+                  </button>
+                ) : (
+                  <span className="pr-2 text-right text-11 whitespace-nowrap text-tertiary">{dayLabel(date)}</span>
+                )}
                 {Array.from({ length: SLOTS_PER_DAY }, (_, slot) => {
                   const bucket = buckets.get(bucketKey(date, slot));
                   const level = levelOf(bucket?.count ?? 0, thresholds);

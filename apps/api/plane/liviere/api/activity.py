@@ -62,6 +62,16 @@ class ProjectActivitySummariesAPIEndpoint(ActivityHandlers, BaseAPIView):
         return self.upsert_summary(request, project_id)
 
 
+class ProjectActivityMissingSummariesAPIEndpoint(ActivityHandlers, BaseAPIView):
+    """Read only: dismissing days is possible in the app only."""
+
+    use_read_replica = True
+
+    @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    def get(self, request, slug, project_id):
+        return self.get_missing(request, project_id)
+
+
 class ProjectActivitySummaryDetailAPIEndpoint(ActivityHandlers, BaseAPIView):
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def get(self, request, slug, project_id, summary_id):

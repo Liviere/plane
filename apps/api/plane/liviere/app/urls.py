@@ -8,10 +8,15 @@ from django.urls import path
 
 from .activity import (
     ActivityEnabledProjectsEndpoint,
+    MissingSummaryCountsEndpoint,
     ProjectActivityEventsEndpoint,
     ProjectActivityHeatmapEndpoint,
     ProjectActivityLogDetailEndpoint,
     ProjectActivityLogsEndpoint,
+    ProjectActivityMissingDismissedEndpoint,
+    ProjectActivityMissingDismissEndpoint,
+    ProjectActivityMissingSummariesEndpoint,
+    ProjectActivityMissingUndismissEndpoint,
     ProjectActivityReportEndpoint,
     ProjectActivitySkipPeriodsEndpoint,
     ProjectActivitySkipPeriodDetailEndpoint,
@@ -102,9 +107,34 @@ urlpatterns = [
         name="liviere-project-activity-report",
     ),
     path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/liviere/activity/summaries/missing/",
+        ProjectActivityMissingSummariesEndpoint.as_view(http_method_names=["get"]),
+        name="liviere-project-activity-missing-summaries",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/liviere/activity/summaries/missing/dismiss/",
+        ProjectActivityMissingDismissEndpoint.as_view(http_method_names=["post"]),
+        name="liviere-project-activity-missing-dismiss",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/liviere/activity/summaries/missing/undismiss/",
+        ProjectActivityMissingUndismissEndpoint.as_view(http_method_names=["post"]),
+        name="liviere-project-activity-missing-undismiss",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/liviere/activity/summaries/missing/dismissed/",
+        ProjectActivityMissingDismissedEndpoint.as_view(http_method_names=["get"]),
+        name="liviere-project-activity-missing-dismissed",
+    ),
+    path(
         "workspaces/<str:slug>/liviere/activity/enabled-projects/",
         ActivityEnabledProjectsEndpoint.as_view(http_method_names=["get"]),
         name="liviere-activity-enabled-projects",
+    ),
+    path(
+        "workspaces/<str:slug>/liviere/activity/missing-summaries/",
+        MissingSummaryCountsEndpoint.as_view(http_method_names=["get"]),
+        name="liviere-activity-missing-summary-counts",
     ),
     path(
         "workspaces/<str:slug>/liviere/new-work-items/",
