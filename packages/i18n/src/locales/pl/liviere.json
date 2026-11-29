@@ -47,7 +47,9 @@
         "series_gap": "Przerwa między seriami (min)",
         "series_gap_description": "Akcje bliżej siebie niż ta wartość łączą się w jedną serię (1–120).",
         "series_padding": "Czas dodawany do serii (min)",
-        "series_padding_description": "Seria trwa od pierwszej do ostatniej akcji plus ten czas, więc pojedyncza akcja liczy się tyle (0–60, nie więcej niż przerwa)."
+        "series_padding_description": "Seria trwa od pierwszej do ostatniej akcji plus ten czas, więc pojedyncza akcja liczy się tyle (0–60, nie więcej niż przerwa).",
+        "reminders_title": "Przypominaj o brakujących podsumowaniach",
+        "reminders_description": "Minione dni z aktywnością, ale bez podsumowania dnia, widać na stronie Aktywność i jako licznik przy Aktywności w nawigacji projektu. Agenci AI wypisują je przez plane-log summary missing."
       },
       "groups": {
         "issues": "Elementy pracy",
@@ -185,6 +187,28 @@
         "empty_title": "Brak podsumowań dni w tym okresie",
         "empty_description": "Opisz w kilku zdaniach, co działo się danego dnia, albo pozwól agentom AI zrobić to przez plane-log summary add.",
         "read_error": "Nie udało się sprawdzić Twojego podsumowania tego dnia, więc zapis jest zablokowany. Wybierz datę ponownie albo spróbuj później."
+      },
+      "missing": {
+        "title": "{count, plural, one {# dzień bez podsumowania} few {# dni bez podsumowania} many {# dni bez podsumowania} other {# dnia bez podsumowania}}",
+        "description": "W te dni w projekcie była aktywność, ale nikt nie napisał podsumowania dnia. Wybierz dzień, żeby je napisać, albo oznacz, że go nie wymaga.",
+        "write": "Napisz podsumowanie dnia {date}",
+        "day_details": "{count, plural, one {# akcja} few {# akcje} many {# akcji} other {# akcji}}, {from}–{to}",
+        "dismiss": "Nie wymaga podsumowania",
+        "dismiss_day": "Oznacz {date} jako niewymagający podsumowania",
+        "dismiss_all": "Odznacz wszystkie",
+        "dismiss_all_title": "Odznacz wszystkie dni bez podsumowania",
+        "dismiss_all_confirm": "{count, plural, one {# dzień przestanie} few {# dni przestaną} many {# dni przestanie} other {# dnia przestanie}} być pokazywane jako dni bez podsumowania. Każdy z nich przywrócisz w widoku Podsumowania.",
+        "dismissing": "Odznaczanie",
+        "dismissed": "{count, plural, one {Oznaczono # dzień jako niewymagający podsumowania} few {Oznaczono # dni jako niewymagające podsumowania} many {Oznaczono # dni jako niewymagające podsumowania} other {Oznaczono # dnia jako niewymagające podsumowania}}",
+        "undo": "Cofnij",
+        "dismiss_error": "Nie udało się oznaczyć dni. Spróbuj ponownie.",
+        "show_all": "Pokaż wszystkie ({count})",
+        "show_less": "Pokaż mniej",
+        "marker": "Brak podsumowania dnia",
+        "dismissed_label": "Nie wymaga podsumowania",
+        "dismissed_by": "Oznaczył(a) {name}, {date}",
+        "restore": "Przywróć",
+        "restore_error": "Nie udało się przywrócić dnia. Spróbuj ponownie."
       },
       "skipped": {
         "title": "Okresy pomijane",

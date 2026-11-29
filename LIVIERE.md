@@ -234,6 +234,17 @@ whatever the number of days or projects (the actions are grouped by local day in
 nothing on standard output when there are none (`wc -l` gives 0; the message goes to standard error), one sentence
 on standard error when the reminders are off; `--json` prints the response.
 
+On the _Activity_ page (grid and _Summaries_ views) a banner lists the missing days, the newest few and _Show all_:
+a date opens the summary editor of that day, the cross next to it marks it as not needing a summary, _Dismiss all_
+asks first with the number of days; a toast can undo a dismissal. The grid marks missing days with an amber dot at
+their date (it opens the editor too), and the _Summaries_ view lists dismissed days of its period with _Restore_. The
+project navigation shows the number next to _Activity_ (`count` of `TNavigationItem`, hook points in
+`components/workspace/sidebar/project-navigation.tsx` and `components/navigation/tab-navigation-{root,visible-item,
+overflow-menu}.tsx`; the tabs only take text, so there it reads "Activity (2)"). The page and the counter reload
+after a summary, a dismissal, a log entry, a skipped period or the settings change, not on a timer: a day that ends
+at midnight shows up at the next visit. Code: `apps/web/liviere/activity/activity-missing-banner.tsx`, `missing.ts`
+(tests `missing.test.mjs`).
+
 ### Time report (`/api/v1/.../projects/{id}/activity/report/`)
 
 How much time went into one project in a period, for weekly and monthly reports. The grid of the page keeps

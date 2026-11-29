@@ -10,7 +10,8 @@
 // (?view=log) lists the entries by day instead of the grid; the "Report" view (?view=report, ?source=) counts
 // the time of the period and downloads it as PDF, Markdown or CSV; "Summaries" (?view=summaries) lists the day
 // summaries. Days and quarters are in the project's time
-// zone; the period is in the URL (range.ts).
+// zone; the period is in the URL (range.ts). Above the grid and the summaries, a banner lists the days without a
+// summary (activity-missing-banner.tsx) and the grid marks them.
 
 import { useMemo, useRef, useState } from "react";
 import { observer } from "mobx-react";
@@ -35,14 +36,22 @@ import { ActivityEventList } from "./activity-events";
 import { ActivityGrid } from "./activity-grid";
 import { ActivityLogList } from "./activity-log-list";
 import { ActivityLogModal } from "./activity-log-modal";
+import { ActivityMissingBanner } from "./activity-missing-banner";
 import { ActivityReport } from "./activity-report";
-import { ActivitySummaries } from "./activity-summaries";
+import { ActivitySummaries, SummaryModal } from "./activity-summaries";
+import { missingDatesIn } from "./missing";
 import { MAX_RANGE_DAYS, RANGE_PRESETS, parseRange, rangeQueryChange, resolveRange, validCustomRange } from "./range";
 import type { TRangeSelection } from "./range";
 import { REPORT_SOURCES } from "./types";
 import type { TActivityEvent, TReportSource } from "./types";
 import { quartersOf } from "./grid";
-import { refreshProjectActivity, useActivityHeatmap, useCurrentQuarter, useSkipPeriods } from "./use-activity";
+import {
+  refreshProjectActivity,
+  useActivityHeatmap,
+  useCurrentQuarter,
+  useMissingSummaries,
+  useSkipPeriods,
+} from "./use-activity";
 
 const VIEW_PARAM = "view";
 const LOG_VIEW = "log";
@@ -73,6 +82,8 @@ export const ProjectActivityRoot = observer(function ProjectActivityRoot(props: 
   const [logDialog, setLogDialog] = useState<{ entry?: TActivityEvent } | null>(null);
   const [deleting, setDeleting] = useState<TActivityEvent | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  // A missing day picked in the banner or on the grid: its summary editor is open
+  const [summaryDate, setSummaryDate] = useState<string | null>(null);
   // Bumped after an entry changed: reloads the work log view
   const [logVersion, setLogVersion] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -132,6 +143,19 @@ export const ProjectActivityRoot = observer(function ProjectActivityRoot(props: 
   const { data: heatmap, error, isLoading } = useActivityHeatmap(workspaceSlug, projectId, query);
   const { data: skipPeriods } = useSkipPeriods(workspaceSlug, projectId, query);
   const skippedQuarters = useMemo(() => quartersOf(skipPeriods ?? [], timeZone), [skipPeriods, timeZone]);
+  const { data: missing } = useMissingSummaries(workspaceSlug, projectId);
+  const missingDates = useMemo(
+    () => (missing?.enabled ? missingDatesIn(missing.results, range.from, range.to) : undefined),
+    [missing, range.from, range.to]
+  );
+  const banner = (
+    <ActivityMissingBanner
+      workspaceSlug={workspaceSlug}
+      projectId={projectId}
+      locale={currentLocale}
+      onWrite={setSummaryDate}
+    />
+  );
 
   return (
     <div ref={containerRef} className="flex h-full w-full flex-col gap-5 overflow-y-auto px-6 py-5">
@@ -236,6 +260,8 @@ export const ProjectActivityRoot = observer(function ProjectActivityRoot(props: 
         )}
       </div>
 
+      {(view === "grid" || view === SUMMARIES_VIEW) && banner}
+
       {view === SUMMARIES_VIEW ? (
         <ActivitySummaries
           workspaceSlug={workspaceSlug}
@@ -287,6 +313,8 @@ export const ProjectActivityRoot = observer(function ProjectActivityRoot(props: 
               selected={selected}
               onSelect={setSelected}
               skipped={skippedQuarters}
+              missing={missingDates}
+              onMissingDay={setSummaryDate}
             />
           ) : null}
 
@@ -308,6 +336,17 @@ export const ProjectActivityRoot = observer(function ProjectActivityRoot(props: 
         </>
       )}
 
+      {summaryDate && (
+        <SummaryModal
+          workspaceSlug={workspaceSlug}
+          projectId={projectId}
+          initialDate={summaryDate}
+          today={now.date}
+          timeZone={timeZone}
+          currentUserId={currentUser?.id}
+          onClose={() => setSummaryDate(null)}
+        />
+      )}
       {logDialog && (
         <ActivityLogModal
           workspaceSlug={workspaceSlug}

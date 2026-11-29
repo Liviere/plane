@@ -22,7 +22,7 @@ import { SettingsHeading } from "@/components/settings/heading";
 import { useProject } from "@/hooks/store/use-project";
 import { projectActivityService } from "./activity.service";
 import { ActivitySkipPeriods } from "./activity-skip-periods";
-import { activitySettingsKey, enabledProjectsKey, useActivitySettings } from "./use-activity";
+import { activitySettingsKey, enabledProjectsKey, refreshMissingSummaries, useActivitySettings } from "./use-activity";
 import type { TActivitySettings } from "./types";
 
 type Props = {
@@ -31,7 +31,10 @@ type Props = {
 };
 
 type TSettingsChange = Partial<
-  Pick<TActivitySettings, "enabled" | "kinds" | "series_gap_minutes" | "series_padding_minutes">
+  Pick<
+    TActivitySettings,
+    "enabled" | "kinds" | "series_gap_minutes" | "series_padding_minutes" | "remind_missing_summaries"
+  >
 >;
 
 // The API accepts (apps/api/plane/liviere/activity/report.py); the padding also must not exceed the gap
@@ -92,6 +95,9 @@ export const ProjectActivitySettings = observer(function ProjectActivitySettings
       const saved = await projectActivityService.updateSettings(workspaceSlug, projectId, change);
       await mutate(key, saved, { revalidate: false });
       if ("enabled" in change) await mutate(enabledProjectsKey(workspaceSlug));
+      // The switches and the counted kinds change which days miss a summary
+      if ("enabled" in change || "kinds" in change || "remind_missing_summaries" in change)
+        await refreshMissingSummaries(projectId);
     } catch {
       await mutate(key, settings, { revalidate: false });
       setToast({ type: "error", title: t("error"), message: t("liviere.activity.settings.save_error") });
@@ -126,6 +132,18 @@ export const ProjectActivitySettings = observer(function ProjectActivitySettings
                 checked={settings.enabled}
                 onCheckedChange={(on) => void save({ enabled: on })}
                 aria-label={t("liviere.activity.settings.toggle_title")}
+              />
+            }
+          />
+          <SettingsBoxedControlItem
+            title={t("liviere.activity.settings.reminders_title")}
+            description={t("liviere.activity.settings.reminders_description")}
+            control={
+              <Switch
+                size="sm"
+                checked={settings.remind_missing_summaries}
+                onCheckedChange={(on) => void save({ remind_missing_summaries: on })}
+                aria-label={t("liviere.activity.settings.reminders_title")}
               />
             }
           />
