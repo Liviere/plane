@@ -23,6 +23,7 @@ Examples:
     plane-log summary add -p ORD "Login fixed and deployed; backups checked."   # today's summary
     plane-log summary add -p ORD --append "Also reviewed the backup script."     # adds a paragraph
     plane-log summary show -p ORD --days 7
+    plane-log summary missing -p ORD          # past days with activity but no summary (empty: no output)
     plane-log report -p ORD --month previous -o ORD-october.pdf         # last month, PDF
     plane-log report -p ORD --from 2026-11-01 --to 2026-11-07 --format csv --source log -o week.csv
 """
@@ -39,6 +40,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 ENV_FILE = os.path.expanduser(os.environ.get("PLANE_LOG_ENV", "~/.config/plane-mcp/env"))
 QUARTER = timedelta(minutes=15)
+# The API's maximum: missing days listed by `summary missing`
+MISSING_LIMIT = 1000
 
 
 class Failure(Exception):
@@ -242,6 +245,20 @@ def print_summaries(summaries):
         print("No summaries.")
 
 
+def print_missing(days):
+    """One line per missing day: date, first-last activity (project time zone), number of events."""
+    for day in days:
+        first = datetime.fromisoformat(day["first_at"])
+        last = datetime.fromisoformat(day["last_at"])
+        # A log entry running into the next day ends at its midnight
+        end = "24:00" if last.date().isoformat() > day["date"] else last.strftime("%H:%M")
+        events = f"{day['events']} event" + ("" if day["events"] == 1 else "s")
+        entries = day["log_entries"]
+        if entries:
+            events += f" ({entries} log entr{'y' if entries == 1 else 'ies'})"
+        print(f"{day['date']}  {first:%H:%M}–{end}  {events}")
+
+
 def project_today(project):
     """Today in the project time zone (the computer's day when the zone is unknown)."""
     try:
@@ -286,6 +303,22 @@ def command_summary(plane, args):
             params["actor"] = plane.request("GET", f"{plane.root}/users/me/")["id"]
         summaries = plane.request("GET", plane.activity(project, "summaries/"), params)["results"]
         return summaries if args.json else print_summaries(summaries)
+    if args.action == "missing":
+        # Text output only lists the days, so `wc -l` counts them; everything else goes to standard error
+        response = plane.request("GET", plane.activity(project, "summaries/missing/"), {"limit": MISSING_LIMIT})
+        if args.json:
+            return response
+        name = project["identifier"]
+        if not response["enabled"]:
+            print(f"Missing summary reminders are off in {name} (Activity settings of the project).", file=sys.stderr)
+        elif not response["results"]:
+            print(f"No missing day summaries in {name}.", file=sys.stderr)
+        else:
+            print_missing(response["results"])
+            hidden = response["total"] - len(response["results"])
+            if hidden > 0:
+                print(f"... and {hidden} older days without a summary", file=sys.stderr)
+        return None
     if args.action == "edit":
         body = {"text": read_text(args.text)}
         summary = plane.request("PATCH", plane.activity(project, f"summaries/{args.id}/"), body=body)
@@ -386,7 +419,7 @@ def main(argv=None):
     show.add_argument("--events", action="store_true", help="all counted actions, not only log entries")
     show.add_argument("--mine", action="store_true", help="only your own")
 
-    summary = commands.add_parser("summary", help="day summaries: add, show, edit, rm")
+    summary = commands.add_parser("summary", help="day summaries: add, show, edit, rm, missing")
     summary_actions = summary.add_subparsers(dest="action", required=True)
     summary_add = summary_actions.add_parser("add", parents=[common], help="your summary of a day")
     summary_add.add_argument("text", help='the summary ("-" reads standard input)')
@@ -397,6 +430,9 @@ def main(argv=None):
     summary_show.add_argument("--date", help="last day, YYYY-MM-DD (default: today in the project time zone)")
     summary_show.add_argument("--days", type=int, default=1, help="number of days up to --date (default: 1)")
     summary_show.add_argument("--mine", action="store_true", help="only your own")
+    summary_actions.add_parser(
+        "missing", parents=[common], help="past days with activity but without a summary (newest first)"
+    )
     summary_edit = summary_actions.add_parser("edit", parents=[common], help="change a summary")
     summary_edit.add_argument("id", type=int)
     summary_edit.add_argument("--text", required=True, help='new text ("-" reads standard input)')
@@ -416,7 +452,9 @@ def main(argv=None):
     report.add_argument("--lang", choices=["pl", "en"], help="language of the file (default: your Plane profile)")
     report.add_argument("--mine", action="store_true", help="only your own time")
     report.add_argument(
-        "--no-entries", action="store_true", help="leave the notes of log entries out of the report (day summaries stay)"
+        "--no-entries",
+        action="store_true",
+        help="leave the notes of log entries out of the report (day summaries stay)",
     )
     report.add_argument("-o", "--output", help="file to write (default: standard output)")
 

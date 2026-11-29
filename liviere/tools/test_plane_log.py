@@ -39,6 +39,8 @@ class FakePlane(BaseHTTPRequestHandler):
     # (status, content type, body) of the next report responses, by `export`
     files = {"md": b"# Raport aktywno\xc5\x9bci\n", "csv": b"\xef\xbb\xbfData\r\n", "pdf": b"%PDF-1.7\n\x00\xff"}
     stored = {}
+    # Answer of the missing summaries list
+    missing = {"enabled": True, "timezone": "UTC", "today": "2026-11-20", "total": 0, "results": []}
 
     def log_message(self, *args):
         pass
@@ -77,6 +79,8 @@ class FakePlane(BaseHTTPRequestHandler):
 
     def route(self, path, params, body):
         """Day summaries kept in `stored` ({id: summary}), one per day (the fake has one author)."""
+        if path.endswith("/activity/summaries/missing/") and self.command == "GET":
+            return self._json(200, FakePlane.missing)
         if path.endswith("/activity/summaries/") and self.command == "GET":
             results = [
                 s
@@ -284,6 +288,69 @@ class TestSummary(PlaneLogTestCase):
         code, _, err = self.run_tool("summary", "add", "-p", "LS", "-", stdin="  ")
         self.assertEqual(code, 1)
         self.assertEqual(self.posts(), [])
+
+
+class TestMissingSummaries(PlaneLogTestCase):
+    DAYS = [
+        {
+            "date": "2026-11-19",
+            "events": 3,
+            "log_entries": 1,
+            "first_at": "2026-11-19T22:10:00+01:00",
+            "last_at": "2026-11-20T00:00:00+01:00",
+        },
+        {
+            "date": "2026-11-17",
+            "events": 1,
+            "log_entries": 0,
+            "first_at": "2026-11-17T08:05:00+01:00",
+            "last_at": "2026-11-17T08:05:00+01:00",
+        },
+    ]
+
+    def setUp(self):
+        super().setUp()
+        FakePlane.missing = {
+            "enabled": True,
+            "timezone": "Europe/Warsaw",
+            "today": "2026-11-20",
+            "total": 0,
+            "results": [],
+        }
+
+    def missing_requests(self):
+        return [r for r in FakePlane.requests if r["path"].endswith("/activity/summaries/missing/")]
+
+    def test_one_line_per_day(self):
+        FakePlane.missing.update(total=3, results=self.DAYS)
+        code, out, err = self.run_tool("summary", "missing", "-p", "LS")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(
+            out.splitlines(),
+            ["2026-11-19  22:10–24:00  3 events (1 log entry)", "2026-11-17  08:05–08:05  1 event"],
+        )
+        self.assertIn("1 older days", err)
+        self.assertEqual(self.missing_requests()[0]["params"], {"limit": "1000"})
+
+    def test_nothing_missing_prints_nothing(self):
+        code, out, err = self.run_tool("summary", "missing", "-p", "LS")
+        self.assertEqual((code, out), (0, ""))
+        self.assertIn("No missing day summaries in LS", err)
+
+    def test_reminders_off(self):
+        FakePlane.missing["enabled"] = False
+        code, out, err = self.run_tool("summary", "missing", "-p", "LS")
+        self.assertEqual((code, out), (0, ""))
+        self.assertEqual(err.count("\n"), 1)
+        self.assertIn("reminders are off in LS", err)
+
+    def test_json(self):
+        FakePlane.missing.update(total=2, results=self.DAYS)
+        code, out, _ = self.run_tool("summary", "missing", "-p", "LS", "--json")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["results"][1]["date"], "2026-11-17")
+        # Read only: nothing else was sent
+        self.assertEqual({r["method"] for r in FakePlane.requests}, {"GET"})
 
 
 if __name__ == "__main__":
