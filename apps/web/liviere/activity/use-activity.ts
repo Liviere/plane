@@ -20,6 +20,45 @@ export const ACTIVITY_NAVIGATION_KEY = "liviere_activity";
 export const enabledProjectsKey = (workspaceSlug: string) => `LIVIERE_ACTIVITY_ENABLED_PROJECTS_${workspaceSlug}`;
 export const activitySettingsKey = (projectId: string) => `LIVIERE_ACTIVITY_SETTINGS_${projectId}`;
 
+// Missing day summaries: the page reads the whole list once (the banner and the grid filter it)
+export const MISSING_LIST_LIMIT = 1000;
+export const missingSummariesKey = (projectId: string) => `LIVIERE_ACTIVITY_MISSING_${projectId}`;
+export const missingSummaryCountsKey = (workspaceSlug: string) => `LIVIERE_ACTIVITY_MISSING_COUNTS_${workspaceSlug}`;
+
+/** Missing summaries per project of the workspace: one request for the whole navigation, no polling. */
+export const useMissingSummaryCounts = (workspaceSlug: string | undefined) =>
+  useSWR(
+    workspaceSlug ? missingSummaryCountsKey(workspaceSlug) : null,
+    workspaceSlug ? () => projectActivityService.getMissingSummaryCounts(workspaceSlug) : null,
+    { revalidateOnFocus: false }
+  );
+
+export const useMissingSummaries = (workspaceSlug: string, projectId: string) =>
+  useSWR(
+    missingSummariesKey(projectId),
+    () => projectActivityService.getMissingSummaries(workspaceSlug, projectId, MISSING_LIST_LIMIT),
+    { revalidateOnFocus: false, keepPreviousData: true }
+  );
+
+export const useDismissedDays = (workspaceSlug: string, projectId: string, query: TActivityQuery) =>
+  useSWR(
+    `${missingSummariesKey(projectId)}_DISMISSED_${query.from}_${query.to}`,
+    () => projectActivityService.getDismissedDays(workspaceSlug, projectId, query),
+    { revalidateOnFocus: false, keepPreviousData: true }
+  );
+
+/**
+ * Reloads the missing summaries of a project (list, dismissed days) and the counters of the navigation, after a
+ * summary, a dismissal, a log entry, a skipped period or the settings changed.
+ */
+export const refreshMissingSummaries = (projectId?: string) =>
+  mutate(
+    (key) =>
+      typeof key === "string" &&
+      ((projectId ? key.startsWith(missingSummariesKey(projectId)) : key.startsWith("LIVIERE_ACTIVITY_MISSING_")) ||
+        key.startsWith("LIVIERE_ACTIVITY_MISSING_COUNTS_"))
+  );
+
 export const useActivityEnabledProjects = (workspaceSlug: string | undefined) =>
   useSWR(
     workspaceSlug ? enabledProjectsKey(workspaceSlug) : null,
@@ -27,9 +66,13 @@ export const useActivityEnabledProjects = (workspaceSlug: string | undefined) =>
     { revalidateOnFocus: false }
   );
 
-/** "Activity" item of the project navigation (sidebar and tabs), shown where the feature is enabled. */
+/**
+ * "Activity" item of the project navigation (sidebar and tabs), shown where the feature is enabled; `count` is
+ * the number of missing day summaries where the reminders are on.
+ */
 export const useActivityNavigationItems = (workspaceSlug: string | undefined) => {
   const { data: enabledProjectIds } = useActivityEnabledProjects(workspaceSlug);
+  const { data: missingCounts } = useMissingSummaryCounts(workspaceSlug);
   return useCallback(
     (slug: string, projectId: string): TNavigationItem[] => [
       {
@@ -41,9 +84,10 @@ export const useActivityNavigationItems = (workspaceSlug: string | undefined) =>
         access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
         shouldRender: !!enabledProjectIds?.includes(projectId),
         sortOrder: 7,
+        count: missingCounts?.[projectId] || undefined,
       },
     ],
-    [enabledProjectIds]
+    [enabledProjectIds, missingCounts]
   );
 };
 
@@ -90,32 +134,41 @@ export const useSkipPeriods = (workspaceSlug: string, projectId: string, query?:
     { revalidateOnFocus: false, keepPreviousData: true }
   );
 
-/** Reloads the skipped periods and the report of a project after a period changed. */
+/** Reloads the skipped periods, the report and the missing summaries of a project after a period changed. */
 export const refreshSkipPeriods = (projectId: string) =>
-  mutate(
-    (key) =>
-      typeof key === "string" &&
-      (key.startsWith(skipPeriodsKey(projectId)) || key.startsWith(`LIVIERE_ACTIVITY_REPORT_${projectId}_`))
-  );
+  Promise.all([
+    mutate(
+      (key) =>
+        typeof key === "string" &&
+        (key.startsWith(skipPeriodsKey(projectId)) || key.startsWith(`LIVIERE_ACTIVITY_REPORT_${projectId}_`))
+    ),
+    refreshMissingSummaries(projectId),
+  ]);
 
-/** Reloads the day summaries and the report of a project after a summary changed. */
+/** Reloads the day summaries, the report and the missing summaries of a project after a summary changed. */
 export const refreshDaySummaries = (projectId: string) =>
-  mutate(
-    (key) =>
-      typeof key === "string" &&
-      (key.startsWith(`LIVIERE_ACTIVITY_SUMMARIES_${projectId}_`) ||
-        key.startsWith(`LIVIERE_ACTIVITY_REPORT_${projectId}_`))
-  );
+  Promise.all([
+    mutate(
+      (key) =>
+        typeof key === "string" &&
+        (key.startsWith(`LIVIERE_ACTIVITY_SUMMARIES_${projectId}_`) ||
+          key.startsWith(`LIVIERE_ACTIVITY_REPORT_${projectId}_`))
+    ),
+    refreshMissingSummaries(projectId),
+  ]);
 
-/** Reloads the heatmap, the event lists and the report of a project, e.g. after a log entry changed. */
+/** Reloads the heatmap, the event lists, the report and the missing summaries, e.g. after a log entry changed. */
 export const refreshProjectActivity = (projectId: string) =>
-  mutate(
-    (key) =>
-      typeof key === "string" &&
-      (key.startsWith(`LIVIERE_ACTIVITY_HEATMAP_${projectId}_`) ||
-        key.startsWith(`LIVIERE_ACTIVITY_EVENTS_${projectId}_`) ||
-        key.startsWith(`LIVIERE_ACTIVITY_REPORT_${projectId}_`))
-  );
+  Promise.all([
+    mutate(
+      (key) =>
+        typeof key === "string" &&
+        (key.startsWith(`LIVIERE_ACTIVITY_HEATMAP_${projectId}_`) ||
+          key.startsWith(`LIVIERE_ACTIVITY_EVENTS_${projectId}_`) ||
+          key.startsWith(`LIVIERE_ACTIVITY_REPORT_${projectId}_`))
+    ),
+    refreshMissingSummaries(projectId),
+  ]);
 
 /** The current quarter of the day in a time zone; changes when the next quarter starts. */
 export const useCurrentQuarter = (timeZone: string) => {
