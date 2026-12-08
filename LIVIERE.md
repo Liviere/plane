@@ -735,11 +735,12 @@ boundary may give one extra notification). A recipient gets the push only when a
 items was created in the window (from 5 s before its first work item), so an older unread item never pops up
 again because of somebody's – or their own – new work item. If the cache fails, every work item queues the
 project task (no coalescing, nothing lost); with the window `0` every work item queues
-`plane.liviere.tasks.notify_new_work_item` at once, as before. The title counts the recipient's
-new work items of the project at sending time: with one, `LS-7 · Project name` and a click opens the work item
-(which marks it as read); with more, `LS: 4 new work items` (Polish for a `pl` profile language: `nowe elementy
-pracy` / `nowych elementów pracy`) and a click opens _New_ filtered to the project. The body is the title of the
-newest one. Nothing else of the work item is sent. Notifications come up to one window late.
+`plane.liviere.tasks.notify_new_work_item` at once, as before. The title counts only the recipient's
+new work items created in the window (with the window `0`: from that work item on), never the older unread ones of
+the project: with one, `LS-7 · Project name` and a click opens the work item (which marks it as read); with more,
+`LS: 4 new work items` (Polish for a `pl` profile language: `nowe elementy pracy` / `nowych elementów pracy`) and a
+click opens _New_ filtered to the project, which lists the older unread ones too. The body is the title of the
+newest one in the window. Nothing else of the work item is sent. Notifications come up to one window late.
 
 **Sending** (`webpush.py`): aes128gcm (RFC 8291, `http-ece`) and a VAPID JWT (RFC 8292, ES256 with `PyJWT`), TTL
 24 h. The endpoint comes from the browser, so it must be `https://` on a known push service
