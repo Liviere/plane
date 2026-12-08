@@ -176,33 +176,34 @@ class TestRecipients:
             "count": 1,
         }
 
-    def test_a_series_becomes_one_notification_per_project(self, workspace, project, me, agent, vapid, sent):
+    def test_without_a_window_each_notification_names_its_own_work_item(
+        self, workspace, project, me, agent, vapid, sent
+    ):
         _subscribe(me)
         _choose(me, project)
+        items = []
         for n in range(3):
-            last = _issue(project, agent, f"Sub-item {n}")
-            notify.notify_new_work_item(last.id, vapid)
+            items.append(_issue(project, agent, f"Sub-item {n}"))
+            notify.notify_new_work_item(items[-1].id, vapid)
 
-        titles = [message["title"] for _, message in sent]
-        assert titles[1:] == ["PU: 2 new work items", "PU: 3 new work items"]
+        # The unread work items before it never add to the number
+        assert [message["title"] for _, message in sent] == [
+            f"PU-{item.sequence_id} · Liviere Studio" for item in items
+        ]
         assert {message["tag"] for _, message in sent} == {f"liviere-new-{project.id}"}
-        assert sent[-1][1]["body"] == "Sub-item 2"
-        assert sent[-1][1]["url"] == f"/{workspace.slug}/new-work-items?projects={project.id}"
+        assert sent[-1][1]["count"] == 1
+        assert sent[-1][1]["url"] == f"/{workspace.slug}/browse/PU-{items[-1].sequence_id}/"
 
     def test_polish_title_for_a_polish_profile(self, workspace, project, agent, vapid, sent):
         polish = _join(project, _make_user("pl", language="pl"))
         _subscribe(polish)
         _choose(polish, project)
-        for n in range(5):
-            notify.notify_new_work_item(_issue(project, agent, f"Element {n}").id, vapid)
+        first = _issue(project, agent, "Element 0")
+        for n in range(1, 5):
+            _issue(project, agent, f"Element {n}")
+        notify.notify_project_work_items(project.id, first.created_at - timedelta(seconds=5), vapid)
 
-        titles = [message["title"] for _, message in sent]
-        assert titles[1:] == [
-            "PU: 2 nowe elementy pracy",
-            "PU: 3 nowe elementy pracy",
-            "PU: 4 nowe elementy pracy",
-            "PU: 5 nowych elementów pracy",
-        ]
+        assert [message["title"] for _, message in sent] == ["PU: 5 nowych elementów pracy"]
 
     @pytest.mark.parametrize(
         ("count", "expected"),
@@ -566,11 +567,15 @@ class TestCoalescing:
             with django_capture_on_commit_callbacks(execute=True):
                 _issue(project, agent, "First")
             notify_project_work_items(*_queued(apply_async)[0]["args"])
+            # The next window opens later than the 5 s slack before its first work item
+            Issue.objects.filter(name="First").update(created_at=timezone.now() - timedelta(minutes=1))
             with django_capture_on_commit_callbacks(execute=True):
                 _issue(project, agent, "Second")
         assert apply_async.call_count == 2
         assert notify_project_work_items(*_queued(apply_async)[1]["args"]) == 1
-        assert [message["count"] for _, message in sent] == [1, 2]
+        # "First" is still unread, but it belongs to the window before
+        assert [message["count"] for _, message in sent] == [1, 1]
+        assert sent[1][1]["body"] == "Second"
 
     def test_window_zero_keeps_one_task_per_work_item(self, project, agent, vapid, django_capture_on_commit_callbacks):
         with (
@@ -596,6 +601,36 @@ class TestCoalescing:
         # Only the agent hears about my work item; my older unread one does not pop up again
         assert [endpoint for endpoint, _ in sent] == [PushSubscription.objects.get(user=agent).endpoint]
         assert sent[0][1]["body"] == "Mine"
+
+    def test_older_unread_work_items_do_not_add_to_the_number(self, workspace, project, me, agent, vapid, sent):
+        for name in ("Old 1", "Old 2", "Old 3"):
+            old = _issue(project, agent, name)
+            Issue.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(hours=2))
+        _subscribe(me)
+        _choose(me, project)
+        first = _issue(project, agent, "New 1")
+        _issue(project, agent, "New 2")
+        since = first.created_at - timedelta(seconds=5)
+        assert notify.notify_project_work_items(project.id, since, vapid) == 1
+        ((_, message),) = sent
+        assert message["title"] == "PU: 2 new work items"
+        assert message["count"] == 2
+        assert message["body"] == "New 2"
+        # "New" lists every unread one, the older ones too
+        assert message["url"] == f"/{workspace.slug}/new-work-items?projects={project.id}"
+
+    def test_one_new_work_item_beside_older_unread_ones_is_named(self, workspace, project, me, agent, vapid, sent):
+        for name in ("Old 1", "Old 2"):
+            old = _issue(project, agent, name)
+            Issue.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(hours=2))
+        _subscribe(me)
+        _choose(me, project)
+        new = _issue(project, agent, "New")
+        assert notify.notify_project_work_items(project.id, new.created_at - timedelta(seconds=5), vapid) == 1
+        ((_, message),) = sent
+        assert message["title"] == f"PU-{new.sequence_id} · Liviere Studio"
+        assert message["count"] == 1
+        assert message["url"] == f"/{workspace.slug}/browse/PU-{new.sequence_id}/"
 
     def test_only_stale_unread_work_items_give_nothing(self, project, me, agent, vapid, sent):
         _issue(project, agent, "Old")

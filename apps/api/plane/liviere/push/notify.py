@@ -14,8 +14,9 @@
 # - In the browser: the tag is per project, so a newer notification replaces the older one. That alone is not
 #   enough: Windows keeps one entry in the notification centre, but pops the toast up again on every replacement
 #   (live test: 3 work items in 6 s gave 3 pop-ups), even without `renotify`. Hence the coalescing on the server.
-# The title counts the recipient's new work items of the project at sending time; with one it names the work item
-# and a click opens it, with more a click opens "New" filtered to the project.
+# The title counts only the recipient's new work items created in the window (from `since` on), not every unread one
+# of the project: with one it names the work item and a click opens it, with more a click opens "New" filtered to
+# the project, where the older unread ones are listed too.
 # Python imports
 import logging
 
@@ -55,14 +56,12 @@ def recipients(issue):
     return [user for user in project_recipients(issue.project_id) if user.id != issue.created_by_id]
 
 
-def project_message(user, project, since=None):
+def project_message(user, project, since):
     """The notification for one recipient, or None when nothing is new for them.
 
-    With `since`, only when at least one of their new work items was created from then on: an older unread item
-    alone (e.g. when the window was opened by their own work item) gives no notification."""
-    items = new_work_items(user, project.workspace_id, [project.id])
-    if since is not None and not items.filter(created_at__gte=since).exists():
-        return None
+    Only their new work items created from `since` on count: an older unread item alone (e.g. when the window was
+    opened by their own work item) gives no notification, and older unread items never add to the number."""
+    items = new_work_items(user, project.workspace_id, [project.id]).filter(created_at__gte=since)
     count = items.count()
     if count == 0:
         return None
@@ -84,8 +83,10 @@ def project_message(user, project, since=None):
 
 
 def message_for(user, issue):
-    """The notification about one work item for one recipient, or None when nothing is new for them."""
-    return project_message(user, issue.project)
+    """The notification about one work item for one recipient, or None when nothing is new for them.
+
+    Counts from that work item on, so older unread items of the project never add to the number."""
+    return project_message(user, issue.project, issue.created_at)
 
 
 def record_failure(subscription):
