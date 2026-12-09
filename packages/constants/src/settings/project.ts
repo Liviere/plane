@@ -95,6 +95,14 @@ export const PROJECT_SETTINGS: Record<TProjectSettingsTabs, TProjectSettingsItem
     access: [EUserProjectRoles.ADMIN],
     highlight: (pathname: string, baseUrl: string) => pathname === `${baseUrl}/features/decisions/`,
   },
+  // Liviere/plane fork: alerts (apps/web/liviere/alerts)
+  features_alerts: {
+    key: "features_alerts",
+    i18n_label: "liviere.alerts.title",
+    href: `/features/alerts`,
+    access: [EUserProjectRoles.ADMIN],
+    highlight: (pathname: string, baseUrl: string) => pathname === `${baseUrl}/features/alerts/`,
+  },
   states: {
     key: "states",
     i18n_label: "common.states",
@@ -137,6 +145,7 @@ export const GROUPED_PROJECT_SETTINGS: Record<PROJECT_SETTINGS_CATEGORY, TProjec
     PROJECT_SETTINGS["features_intake"],
     PROJECT_SETTINGS["features_activity"], // Liviere/plane fork
     PROJECT_SETTINGS["features_decisions"], // Liviere/plane fork
+    PROJECT_SETTINGS["features_alerts"], // Liviere/plane fork
   ],
   [PROJECT_SETTINGS_CATEGORY.WORK_STRUCTURE]: [
     PROJECT_SETTINGS["states"],

@@ -42,6 +42,7 @@ export type TNavigationItem = {
   i18n_key: string;
   key: string;
   count?: number; // Liviere/plane fork: a counter next to the item (missing day summaries of "Activity")
+  countVariant?: "info" | "warning" | "danger"; // Liviere/plane fork: colour of the sidebar counter (alerts)
 };
 
 type TTabNavigationRootProps = {

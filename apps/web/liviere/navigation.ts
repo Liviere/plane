@@ -12,14 +12,21 @@ import { useCallback } from "react";
 import { EUserPermissions } from "@plane/constants";
 import type { TNavigationItem } from "@/components/navigation/tab-navigation-root";
 import { useActivityNavigationItems } from "./activity/use-activity";
+import { AlertsIcon } from "./alerts/alerts-icon";
+import { countVariant, openTotal } from "./alerts/model";
+import { useAlertsEnabledProjects, useAlertsPushRefresh } from "./alerts/use-alerts";
 import { DecisionsIcon } from "./decisions/decisions-icon";
 import { useDecisionsEnabledProjects } from "./decisions/use-decisions";
 
 export const DECISIONS_NAVIGATION_KEY = "liviere_decisions";
+export const ALERTS_NAVIGATION_KEY = "liviere_alerts";
 
 export const useLiviereNavigationItems = (workspaceSlug: string | undefined) => {
   const activityItems = useActivityNavigationItems(workspaceSlug);
   const { data: decisionProjectIds } = useDecisionsEnabledProjects(workspaceSlug);
+  const { data: alerts } = useAlertsEnabledProjects(workspaceSlug);
+  // A push notification about an alert refreshes the badges (one listener per tab)
+  useAlertsPushRefresh();
   return useCallback(
     (slug: string, projectId: string): TNavigationItem[] => [
       ...activityItems(slug, projectId),
@@ -33,7 +40,20 @@ export const useLiviereNavigationItems = (workspaceSlug: string | undefined) => 
         shouldRender: !!decisionProjectIds?.includes(projectId),
         sortOrder: 8,
       },
+      {
+        i18n_key: "liviere.alerts.title",
+        key: ALERTS_NAVIGATION_KEY,
+        name: "Alerts",
+        href: `/${slug}/projects/${projectId}/alerts`,
+        icon: AlertsIcon,
+        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
+        shouldRender: !!alerts?.project_ids.includes(projectId),
+        sortOrder: 9,
+        // Open alerts that notify; the colour of the most serious one (sidebar only, the tabs take text)
+        count: openTotal(alerts?.open_counts[projectId]) || undefined,
+        countVariant: countVariant(alerts?.open_counts[projectId]),
+      },
     ],
-    [activityItems, decisionProjectIds]
+    [activityItems, decisionProjectIds, alerts]
   );
 };
