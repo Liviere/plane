@@ -41,7 +41,7 @@ test("every literal key of the alerts code exists", () => {
   for (const file of files)
     for (const match of readFileSync(file, "utf8").matchAll(/["`](liviere\.alerts\.[a-z0-9_.]+)["`]/g))
       keys.add(match[1]);
-  assert.ok(keys.size > 20, `found only ${keys.size} keys`);
+  assert.ok(keys.size > 45, `found only ${keys.size} keys`);
   assert.deepEqual(
     [...keys].filter((key) => !pl.has(key)),
     []

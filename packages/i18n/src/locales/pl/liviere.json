@@ -639,7 +639,6 @@
         "first_seen": "pierwszy raz {time}",
         "acknowledged": "Potwierdzone przez: {name}, {time}",
         "resolved": "Rozwiązane przez: {name}, {time}",
-        "resolved_by_source": "Rozwiązane przez źródło, {time}",
         "closed": "Wpis w logu",
         "notified": "{count, plural, one {# powiadomienie} few {# powiadomienia} many {# powiadomień} other {# powiadomienia}}",
         "next_repeat": "następne {time}",

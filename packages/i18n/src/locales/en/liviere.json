@@ -639,7 +639,6 @@
         "first_seen": "first at {time}",
         "acknowledged": "Acknowledged by {name}, {time}",
         "resolved": "Resolved by {name}, {time}",
-        "resolved_by_source": "Resolved by the source, {time}",
         "closed": "Log entry",
         "notified": "{count, plural, one {# notification} other {# notifications}}",
         "next_repeat": "next at {time}",
