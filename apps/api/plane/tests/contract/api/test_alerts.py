@@ -622,6 +622,27 @@ class TestList:
         assert listed(since="2026-12-09T10:30:00Z") == [ids["critical"]]
 
     @pytest.mark.django_db
+    def test_status_filter(self, key, session, project):
+        ids = self._seed(key, project)
+        session.post(_app(project, f"{ids['warning']}/acknowledge/"))
+        for client, url in ((key, _v1(project)), (session, _app(project))):
+
+            def listed(**params):
+                response = client.get(url, params)
+                assert response.status_code == 200, response.json()
+                return [a["id"] for a in response.json()["results"]]
+
+            assert listed(status="open,acknowledged") == [ids["critical"], ids["warning"]]
+            assert listed(status="acknowledged") == [ids["warning"]]
+            assert listed(status="resolved,closed") == [ids["info"], ids["old_log"]]
+            # state=open stays "not acknowledged"
+            assert listed(state="open") == [ids["critical"]]
+            for params in ({"status": "new"}, {"status": "open,"}, {"status": ","}, {"status": "open", "state": "all"}):
+                response = client.get(url, params)
+                assert response.status_code == 400, params
+                assert (response.json()["code"], response.json()["field"]) == ("invalid_filter", "status")
+
+    @pytest.mark.django_db
     @pytest.mark.parametrize(
         "params,field", [({"level": "fatal"}, "level"), ({"state": "new"}, "state"), ({"since": "yesterday"}, "since")]
     )

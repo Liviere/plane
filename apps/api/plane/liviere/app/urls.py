@@ -209,3 +209,10 @@ urlpatterns.append(
         name="liviere-alerts-enabled-projects",
     )
 )
+urlpatterns.append(
+    path(
+        "users/me/liviere/alerts/push/",
+        alert_views.AlertPushSettingsEndpoint.as_view(http_method_names=["get", "patch"]),
+        name="liviere-alerts-push-settings",
+    )
+)

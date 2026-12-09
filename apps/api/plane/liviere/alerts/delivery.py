@@ -73,8 +73,17 @@ def due_ids(now=None):
 
 
 def send(alert):
-    """Sends the notifications of a reserved alert; returns {"push": n, "email": n}. Channels: notify.py."""
-    return {"push": 0, "email": 0}
+    """Sends the notifications of a reserved alert; returns {"push": n, "email": n}. Channels: notify.py. Push goes
+    first and an e-mail failure never stops it; errors are logged by their type only."""
+    from plane.liviere.alerts import notify
+
+    sent = {"push": 0, "email": 0}
+    for channel, deliver in (("push", notify.send_push), ("email", notify.send_email)):
+        try:
+            sent[channel] = deliver(alert)
+        except Exception as e:
+            logger.warning("liviere alerts: %s failed: %s", channel, type(e).__name__)
+    return sent
 
 
 def notify_due(alert_id, now=None):

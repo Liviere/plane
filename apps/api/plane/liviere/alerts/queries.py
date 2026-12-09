@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from django.db.models import Count
 from django.utils.dateparse import parse_date, parse_datetime
 
-from plane.liviere.alerts.rules import LEVELS, OPEN, PUSH_LEVELS, AlertError
+from plane.liviere.alerts.rules import LEVELS, OPEN, PUSH_LEVELS, STATUSES, AlertError
 from plane.liviere.models import Alert
 
 STATES = ("open", "closed", "all")
@@ -50,19 +50,32 @@ def _moment(value, field, tz, end):
     return parsed, whole_day
 
 
+def _statuses(value):
+    statuses = [part.strip() for part in value.split(",")]
+    if any(status not in STATUSES for status in statuses):
+        raise AlertError(f"'status' must list values of {', '.join(STATUSES)}", "status", code="invalid_filter")
+    return statuses
+
+
 def apply_filters(rows, params, project):
-    """`level=warning,critical`, `state=open|closed|all` (default all), `since`/`until`: alerts seen within the range
+    """`level=warning,critical`; the state either as `state=open|closed|all` (default all; closed = not open) or as
+    `status=open,acknowledged` (exact states; both at once: 400); `since`/`until`: alerts seen within the range
     (first seen not after `until`, last seen not before `since`; a date covers the whole day). Newest first."""
     levels = params.get("level")
     if levels:
         rows = rows.filter(level__in=_levels(levels))
-    state = params.get("state") or "all"
-    if state not in STATES:
-        raise AlertError("'state' must be open, closed or all", "state", code="invalid_state")
-    if state == "open":
-        rows = rows.filter(status=OPEN)
-    elif state == "closed":
-        rows = rows.exclude(status=OPEN)
+    if params.get("status") not in (None, ""):
+        if params.get("state") not in (None, ""):
+            raise AlertError("Send either 'status' or 'state', not both", "status", code="invalid_filter")
+        rows = rows.filter(status__in=_statuses(params["status"]))
+    else:
+        state = params.get("state") or "all"
+        if state not in STATES:
+            raise AlertError("'state' must be open, closed or all", "state", code="invalid_state")
+        if state == "open":
+            rows = rows.filter(status=OPEN)
+        elif state == "closed":
+            rows = rows.exclude(status=OPEN)
     tz = ZoneInfo(project.timezone or "UTC")
     since, _ = _moment(params.get("since"), "since", tz, end=False)
     until, next_day = _moment(params.get("until"), "until", tz, end=True)

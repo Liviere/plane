@@ -5,6 +5,9 @@
 # Alerts for the web app (session authentication). See plane/liviere/alerts and LIVIERE.md ("Alerts"). Project
 # admins and members read, report, acknowledge and resolve; only admins change the settings.
 
+# Python imports
+from uuid import UUID
+
 # Third party imports
 from rest_framework import status
 from rest_framework.response import Response
@@ -15,7 +18,7 @@ from plane.app.views.base import BaseAPIView
 from plane.db.models import ProjectMember
 from plane.liviere.alerts.endpoints import AlertHandlers
 from plane.liviere.alerts.queries import open_counts
-from plane.liviere.models import AlertSettings
+from plane.liviere.models import AlertPushOptOut, AlertSettings
 
 
 class AlertSettingsEndpoint(AlertHandlers, BaseAPIView):
@@ -103,3 +106,71 @@ class AlertEnabledProjectsEndpoint(BaseAPIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+def alert_memberships(user):
+    """Projects with alerts on where the person is an active admin or member (they get pushes about alerts)."""
+    enabled = AlertSettings.objects.filter(enabled=True).values("project_id")
+    return ProjectMember.objects.filter(
+        member=user,
+        is_active=True,
+        role__in=[ROLE.ADMIN.value, ROLE.MEMBER.value],
+        project_id__in=enabled,
+        project__archived_at__isnull=True,
+        project__deleted_at__isnull=True,
+        workspace__deleted_at__isnull=True,
+    ).select_related("project", "workspace")
+
+
+def _push_item(row, opted_out):
+    return {
+        "id": str(row.project_id),
+        "identifier": row.project.identifier,
+        "name": row.project.name,
+        "workspace_slug": row.workspace.slug,
+        "workspace_name": row.workspace.name,
+        "push": row.project_id not in opted_out,
+    }
+
+
+class AlertPushSettingsEndpoint(BaseAPIView):
+    """Profile → Notifications: push about alerts per project, on by default (independent of the projects chosen
+    for pushes about new work items)."""
+
+    def get(self, request):
+        opted_out = set(AlertPushOptOut.objects.filter(user=request.user).values_list("project_id", flat=True))
+        rows = sorted(alert_memberships(request.user), key=lambda r: (r.workspace.name, r.project.name))
+        return Response({"projects": [_push_item(row, opted_out) for row in rows]}, status=status.HTTP_200_OK)
+
+    def patch(self, request):
+        data = request.data
+        if not isinstance(data, dict) or set(data) != {"project_id", "push"} or not isinstance(data["push"], bool):
+            return Response(
+                {"error": "Send {'project_id': id, 'push': true|false}", "code": "validation_error"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            project_id = UUID(str(data["project_id"]))
+        except ValueError:
+            return Response(
+                {"error": "project_id must be a project id", "code": "validation_error", "field": "project_id"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        row = alert_memberships(request.user).filter(project_id=project_id).first()
+        if row is None:
+            return Response(
+                {
+                    "error": "You can only choose projects with alerts where you are a member",
+                    "code": "not_allowed",
+                    "field": "project_id",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if data["push"]:
+            AlertPushOptOut.objects.filter(user=request.user, project_id=project_id).delete()
+        else:
+            AlertPushOptOut.objects.get_or_create(
+                user=request.user, project_id=project_id, defaults={"workspace_id": row.workspace_id}
+            )
+        opted_out = set() if data["push"] else {project_id}
+        return Response(_push_item(row, opted_out), status=status.HTTP_200_OK)
