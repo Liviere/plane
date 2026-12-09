@@ -950,8 +950,10 @@ official files: the settings tab `features_alerts` in `packages/types/src/settin
 `packages/constants/src/settings/project.ts` and `components/settings/project/sidebar/item-icon.tsx`;
 `liviere_alerts` in `getTabUrl` (`components/navigation/tab-navigation-utils.ts`); `countVariant` in both
 `TNavigationItem` types (`components/navigation/tab-navigation-root.tsx`,
-`components/workspace/sidebar/project-navigation.tsx`, whose counter line renders `LiviereNavigationCount`). The
-profile part is rendered by our `liviere/push/push-settings.tsx`, so `notifications/root.tsx` has no new hook.
+`components/workspace/sidebar/project-navigation.tsx`, whose counter line renders `LiviereNavigationCount`); the
+project mark `ProjectAlertMark` (`liviere/alerts/project-alert-mark.tsx`) after the label in
+`components/workspace/sidebar/projects-list-item.tsx`. The profile part is rendered by our
+`liviere/push/push-settings.tsx`, so `notifications/root.tsx` has no new hook.
 Tests: `node --test apps/web/liviere/alerts/*.test.mjs` (`model.ts`; `i18n.test.mjs` checks that `pl` and `en` have
 the same keys and that every key the code names exists).
 
@@ -964,7 +966,11 @@ off meanwhile: 404 `alerts_disabled`) _not turned on_.
 **Menu.** _Alerts_ shows for the projects of `enabled-projects/`, with the count of open info, warning and critical
 alerts (`open_counts`, one request for the workspace). In the sidebar the counter takes the colour of the most serious
 open level (red, yellow, blue); the tabs only take text: "Alerts (3)". A push notification about an alert
-(`liviere:alerts`, one listener per tab), the focus and every 60 s while the tab is visible refresh it.
+(`liviere:alerts`, one listener per tab), the focus and every 60 s while the tab is visible refresh it. The project
+row of the sidebar shows a "!" after the name while the project has an open (unacknowledged) critical alert (red) or,
+without one, an open warning (yellow); info and log give none (`projectMarkVariant`). It reads the same
+`open_counts`, sits inside the project link so a long name still truncates, and goes away after _Acknowledge_ or
+_Resolve_.
 
 **List.** Paged through the API (`per_page=50`, _Show more_ follows `next_cursor`), newest seen first. Filters in the
 URL: `?state=open|closed|all` (default open = `status=open,acknowledged`, closed = `status=resolved,closed`) and
