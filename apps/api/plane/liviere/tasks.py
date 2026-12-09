@@ -100,3 +100,40 @@ def send_test_push(user_id):
     except Exception as e:
         log_exception(e)
         return 0
+
+
+NOTIFY_ALERT_TASK = "plane.liviere.tasks.notify_alert"
+REPEAT_ALERT_NOTIFICATIONS_TASK = "plane.liviere.tasks.repeat_alert_notifications"
+
+
+def _log_alert_failure(e):
+    # Only the type: an exception text could quote the alert (plane/liviere/alerts never logs alert content)
+    import logging
+
+    logging.getLogger("plane.worker").warning("liviere alerts: notification failed: %s", type(e).__name__)
+
+
+@shared_task(name=NOTIFY_ALERT_TASK)
+def notify_alert(alert_id):
+    """The first notification of a new or escalated alert (queued after the commit by plane/liviere/alerts/
+    services.py). Takes only the id: Celery may log the arguments of a task."""
+    from plane.liviere.alerts.delivery import notify_due
+
+    try:
+        return notify_due(alert_id)
+    except Exception as e:
+        _log_alert_failure(e)
+        return None
+
+
+@shared_task(name=REPEAT_ALERT_NOTIFICATIONS_TASK)
+def repeat_alert_notifications():
+    """Every minute (django_celery_beat row "liviere: repeat critical alerts", migration 0012): repeats of critical
+    alerts, and first notifications whose task was lost (e.g. the broker was down at the commit)."""
+    from plane.liviere.alerts.delivery import notify_all_due
+
+    try:
+        return notify_all_due()
+    except Exception as e:
+        _log_alert_failure(e)
+        return 0

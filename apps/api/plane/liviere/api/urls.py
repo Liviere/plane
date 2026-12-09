@@ -22,7 +22,9 @@ from .activity import (
 from .search import ContentSearchAPIEndpoint
 from .views import PageArchiveUnarchiveAPIEndpoint, PageDetailAPIEndpoint, PageListCreateAPIEndpoint
 
+from . import alerts as alert_views
 from . import decisions as decision_views
+from plane.liviere.alerts.routes import alert_patterns
 from plane.liviere.decisions.routes import decision_patterns
 
 DECISION_VIEWS = {
@@ -37,6 +39,16 @@ DECISION_VIEWS = {
     "import": decision_views.DecisionImportAPIEndpoint,
     "detail": decision_views.DecisionDetailAPIEndpoint,
     "action": decision_views.DecisionActionAPIEndpoint,
+}
+
+ALERT_VIEWS = {
+    "settings": alert_views.AlertSettingsAPIEndpoint,
+    "list": alert_views.AlertsAPIEndpoint,
+    "counts": alert_views.AlertCountsAPIEndpoint,
+    "resolve-key": alert_views.AlertResolveByKeyAPIEndpoint,
+    "detail": alert_views.AlertDetailAPIEndpoint,
+    "acknowledge": alert_views.AlertAcknowledgeAPIEndpoint,
+    "resolve": alert_views.AlertResolveAPIEndpoint,
 }
 
 urlpatterns = [
@@ -114,3 +126,6 @@ urlpatterns = [
 
 # Decision register (plane/liviere/decisions)
 urlpatterns += decision_patterns(DECISION_VIEWS, "-v1")
+
+# Alerts (plane/liviere/alerts)
+urlpatterns += alert_patterns(ALERT_VIEWS, "-v1")
