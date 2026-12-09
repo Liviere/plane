@@ -17,6 +17,7 @@ import {
   listParams,
   mergePages,
   normalizeEmail,
+  occurrenceParts,
   openTotal,
   parseFilters,
   recipientsShown,
@@ -209,6 +210,13 @@ describe("texts of a card", () => {
     // 23:30 UTC on the 8th is already the 9th in Warsaw
     assert.equal(formatAlertTime("2026-12-08T23:30:00Z", "Europe/Warsaw", now), "00:30");
     assert.equal(formatAlertTime("2026-12-09T09:20:00Z", "UTC", now), "09:20");
+  });
+
+  test("the occurrence counter has its count and the last time", () => {
+    assert.deepEqual(
+      occurrenceParts(alert({ occurrences: 3, last_seen_at: "2026-12-09T09:20:00Z" }), "Europe/Warsaw", now),
+      { count: 3, time: "10:20" }
+    );
   });
 
   test("a bad time zone falls back to UTC, an empty moment to nothing", () => {

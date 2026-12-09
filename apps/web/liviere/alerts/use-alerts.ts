@@ -9,7 +9,7 @@
 
 import { useEffect } from "react";
 import useSWR, { mutate } from "swr";
-import { alertsService, isDisabledError, isForbiddenError } from "./alerts.service";
+import { alertsService, isDisabledError, isForbiddenError, isNotFoundError } from "./alerts.service";
 
 export const alertsEnabledProjectsKey = (workspaceSlug: string) => `LIVIERE_ALERTS_ENABLED_PROJECTS_${workspaceSlug}`;
 export const alertSettingsKey = (projectId: string) => `LIVIERE_ALERTS_SETTINGS_${projectId}`;
@@ -50,7 +50,11 @@ export const useAlert = (workspaceSlug: string, projectId: string, alertId: numb
   useSWR(
     alertId !== null ? alertDataKey(projectId, `DETAIL_${alertId}`) : null,
     alertId !== null ? () => alertsService.getAlert(workspaceSlug, projectId, alertId) : null,
-    { ...retryUnlessRefused, revalidateOnFocus: true }
+    {
+      revalidateOnFocus: true,
+      // A missing alert (a dead link) does not come back by asking again either
+      shouldRetryOnError: (error: unknown) => retryUnlessRefused.shouldRetryOnError(error) && !isNotFoundError(error),
+    }
   );
 
 /**

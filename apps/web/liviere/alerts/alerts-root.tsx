@@ -44,6 +44,7 @@ import {
   useAlert,
   useAlertSettings,
   useAlertsChanged,
+  useAlertsPushRefresh,
 } from "./use-alerts";
 
 type Props = {
@@ -107,6 +108,8 @@ export const ProjectAlertsRoot = observer(function ProjectAlertsRoot(props: Prop
     void reloadList();
   }, [reloadList]);
   useAlertsChanged(reload);
+  // Also here: on a phone the navigation that registers it may not be rendered (one listener per tab anyway)
+  useAlertsPushRefresh();
 
   const alerts = useMemo(() => mergePages(list.data), [list.data]);
   const lastPage = list.data?.[list.data.length - 1];

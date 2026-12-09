@@ -71,3 +71,10 @@ test("the settings tab label exists", () => {
   // packages/constants/src/settings/project.ts names it for Project settings → Features
   assert.ok(pl.has("liviere.alerts.title"));
 });
+
+test("the occurrence counter has its plural forms and the time", () => {
+  const counter = (language) => load(language).liviere.alerts.card.occurrences;
+  for (const form of ["{count, plural,", "one {", "few {", "many {", "{time}"])
+    assert.ok(counter("pl").includes(form), form);
+  for (const form of ["{count, plural,", "one {", "other {", "{time}"]) assert.ok(counter("en").includes(form), form);
+});

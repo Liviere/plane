@@ -265,5 +265,15 @@ export function recipientsShown(
   return addresses.length ? { kind: "list", addresses, all: alert.email_to === null } : { kind: "none" };
 }
 
+/** The values of "3 times, last at 10:20" (liviere.alerts.card.occurrences, an ICU plural on `count`). */
+export const occurrenceParts = (
+  alert: Pick<TAlert, "occurrences" | "last_seen_at">,
+  timeZone: string,
+  now: Date = new Date()
+): { count: number; time: string } => ({
+  count: alert.occurrences,
+  time: formatAlertTime(alert.last_seen_at, timeZone, now),
+});
+
 /** Whether a card shows the notification line (count of notifications, the next repeat). */
 export const showsNotifyLine = (alert: Pick<TAlert, "level">): boolean => alert.level === "critical";

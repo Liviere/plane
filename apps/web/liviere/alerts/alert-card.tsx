@@ -11,7 +11,7 @@ import { Badge } from "@makeplane/propel/components/badge";
 import { Button } from "@makeplane/propel/components/button";
 import { useTranslation } from "@plane/i18n";
 import { cn } from "@plane/utils";
-import { LEVEL_BADGE, cardActions, formatAlertTime, recipientsShown, showsNotifyLine } from "./model";
+import { LEVEL_BADGE, cardActions, formatAlertTime, occurrenceParts, recipientsShown, showsNotifyLine } from "./model";
 import type { TAlertAction } from "./model";
 import type { TAlert, TAlertSettings } from "./types";
 
@@ -84,7 +84,7 @@ export function AlertCard(props: Props) {
           <p className="text-12 text-tertiary">
             {[
               alert.source ? t("liviere.alerts.card.source", { source: alert.source }) : null,
-              t("liviere.alerts.card.occurrences", { count: alert.occurrences, time: time(alert.last_seen_at) }),
+              t("liviere.alerts.card.occurrences", occurrenceParts(alert, timeZone)),
               t("liviere.alerts.card.first_seen", { time: time(alert.first_seen_at) }),
             ]
               .filter(Boolean)
