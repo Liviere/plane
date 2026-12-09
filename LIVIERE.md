@@ -884,6 +884,28 @@ by their type only: alert text never reaches the logs, and the alert routes are 
   Polish when the address belongs to a Plane account with a Polish profile. An SMTP error is logged by its type and
   stops neither push nor the other addresses.
 
+**`liviere/tools/plane-alert`** – the command-line client for scripts and agents (Python standard library only, the
+same configuration as `plane-log`: `~/.config/plane-mcp/env` or `$PLANE_LOG_ENV`, variables in the environment
+win). On a server, use the key of a technical account that is a member of only the projects it reports to (not a
+person's key):
+
+```sh
+plane-alert add -p DEMO --level critical --key backup --source backup-script "Backup failed"
+plane-alert add -p DEMO --level warning --key disk-root --body-file report.txt "Disk 92% full"
+plane-alert add -p DEMO --level info --email ops@example.com "Certificate renewed"   # a subset of the addresses
+plane-alert list -p DEMO                    # alerts still on: --status open,acknowledged
+plane-alert list -p DEMO --state all --level warning,critical --since 2026-12-01 --json
+plane-alert resolve -p DEMO --key backup    # after a successful run; nothing to resolve is fine
+plane-alert resolve -p DEMO --id 17
+```
+
+`add` prints `created #17 critical: Backup failed`, `bumped #17 (3 reports, open)` or `escalated #17 to critical`;
+`list` one line per alert (`#17  CRITICAL  open  2026-12-09 03:10  ×3  [backup]  Backup failed  (backup-script)`,
+time in the project's time zone) and `N of TOTAL`. Errors go to standard error with exit code 1, e.g.
+`Alerts are not enabled in project DEMO (a project admin turns them on in the project settings)`. Tests:
+`python3 -m unittest liviere/tools/test_plane_alert.py`. Install like `plane-log`, as a copy of the file in
+`~/.local/bin`.
+
 **Web.** The alerts page of the project, the settings and the profile switches come with the web app (LS-32); the
 service worker already passes `renotify`/`requireInteraction` and tells open tabs `liviere:alerts`.
 
