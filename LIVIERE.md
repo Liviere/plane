@@ -884,10 +884,55 @@ by their type only: alert text never reaches the logs, and the alert routes are 
   Polish when the address belongs to a Plane account with a Polish profile. An SMTP error is logged by its type and
   stops neither push nor the other addresses.
 
-**Web.** The alerts page of the project, the settings and the profile switches come with the web app (LS-32); the
-service worker already passes `renotify`/`requireInteraction` and tells open tabs `liviere:alerts`.
+**Web.** The alerts page of the project, the settings and the profile switches: _Alerts page_ below. The service
+worker passes `renotify`/`requireInteraction` and tells open tabs `liviere:alerts`.
 
 **Going back** to images without our code: disable the periodic task first (`liviere: repeat critical alerts`, see
 _Disabling the sync_ above); the tables stay unused. `migrate liviere 0011` on a fork image removes them and the
 periodic task row. To stop alert notifications while staying on a fork image, turn the feature off in the project
 (disabling the periodic task stops only the repeats).
+
+### Alerts page (`/:workspace/projects/:id/alerts`)
+
+People see, acknowledge and resolve the alerts of a project in the browser; the endpoints are the session tree of
+the section above (`/api/workspaces/{slug}/projects/{id}/liviere/alerts/…`).
+
+Code: `apps/web/liviere/alerts/` (page, card, settings, profile switches, data hooks, `model.ts` with the logic
+without React), the navigation item in `apps/web/liviere/navigation.ts`, the sidebar counter
+`apps/web/liviere/navigation-count.tsx`, routes in `app/routes/extended.ts`, i18n `liviere.alerts.*`. Hook points in
+official files: the settings tab `features_alerts` in `packages/types/src/settings.ts`,
+`packages/constants/src/settings/project.ts` and `components/settings/project/sidebar/item-icon.tsx`;
+`liviere_alerts` in `getTabUrl` (`components/navigation/tab-navigation-utils.ts`); `countVariant` in both
+`TNavigationItem` types (`components/navigation/tab-navigation-root.tsx`,
+`components/workspace/sidebar/project-navigation.tsx`, whose counter line renders `LiviereNavigationCount`). The
+profile part is rendered by our `liviere/push/push-settings.tsx`, so `notifications/root.tsx` has no new hook.
+Tests: `node --test apps/web/liviere/alerts/*.test.mjs` (`model.ts`; `i18n.test.mjs` checks that `pl` and `en` have
+the same keys and that every key the code names exists).
+
+**Access.** Project settings → Features → _Alerts_ (project admins): the switch, the e-mail addresses (checked in the
+browser with the API limits: valid, distinct, at most 20; API errors shown by `code`) with a note that e-mail leaves
+Plane, and "repeat critical alerts every … min" (5–1440, saved when the field loses focus). The page lets in project
+admins and members; guests get _No access_ without a request, a project with alerts off (also when they are turned
+off meanwhile: 404 `alerts_disabled`) _not turned on_.
+
+**Menu.** _Alerts_ shows for the projects of `enabled-projects/`, with the count of open info, warning and critical
+alerts (`open_counts`, one request for the workspace). In the sidebar the counter takes the colour of the most serious
+open level (red, yellow, blue); the tabs only take text: "Alerts (3)". A push notification about an alert
+(`liviere:alerts`, one listener per tab), the focus and every 60 s while the tab is visible refresh it.
+
+**List.** Paged through the API (`per_page=50`, _Show more_ follows `next_cursor`), newest seen first. Filters in the
+URL: `?state=open|closed|all` (default open = `status=open,acknowledged`, closed = `status=resolved,closed`) and
+`?level=warning,critical` (several at once; none = all). A refresh asks every loaded page again and drops the
+duplicates a shifted offset brings. Empty: "Nothing needs attention" for the default filter, "No alerts" otherwise.
+
+**Card.** Level as a coloured `Badge` and word, title, source, "3 times, last at 10:20", first seen, state with who
+and when, for a critical alert the notifications sent and the next repeat. Times are in the project's time zone (the
+date is added when not today). Unfolded: the body as plain text with its lines (never HTML) and the e-mail recipients
+_by the current settings_ (the API keeps no record of the addresses reached). Buttons: _Acknowledge_ on open info,
+warning and critical alerts, _Resolved_ on open and acknowledged ones, none on a log; no confirmation (nothing is
+deleted). After an action the card, the list and the menu counter reload without reloading the page; errors show a
+text by `code` or the server text.
+
+**Link.** `?alert=<id>` (push and e-mail) unfolds, highlights (4 s) and scrolls to the alert; when the list does not
+show it (a later page, or the filter hides it), it is loaded by id and pinned above the list with _Close_, which drops
+the parameter. A missing alert gets a plain notice.
