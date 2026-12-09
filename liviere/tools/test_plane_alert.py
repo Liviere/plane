@@ -118,9 +118,12 @@ class PlaneAlertTest(unittest.TestCase):
             "PLANE_WORKSPACE_SLUG": "acme",
             "PLANE_BASE_URL": f"http://127.0.0.1:{self.server.server_address[1]}",
         }
-        patcher = mock.patch.dict(os.environ, env)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(plane_alert, "ENV_FILE", "/nonexistent/env"),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def run_cli(self, *argv, stdin=None):
         out, err = io.StringIO(), io.StringIO()

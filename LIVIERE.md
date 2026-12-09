@@ -906,6 +906,30 @@ time in the project's time zone) and `N of TOTAL`. Errors go to standard error w
 `python3 -m unittest liviere/tools/test_plane_alert.py`. Install like `plane-log`, as a copy of the file in
 `~/.local/bin`.
 
+**`liviere/tools/plane-liviere-mcp`** – an MCP server (stdio) with the tools `alert_create`, `alert_list` (by
+default the alerts still on) and `alert_resolve`, for agents in a conversation: the official Plane MCP server does
+not know the fork's features. It runs next to it, takes the same configuration, and loads `plane-alert` from its own
+directory for the API calls, checks and error messages, so install both files side by side (copies in
+`~/.local/bin`). There is no tool to acknowledge: that stays with people in the browser. API refusals (e.g. alerts
+not enabled) come back as tool results with `isError`. Newline-delimited JSON-RPC, protocol versions `2025-03-26`,
+`2025-06-18` and `2025-11-25`; standard library only. A client entry in `~/.claude.json` (invented path):
+
+```json
+{
+  "mcpServers": {
+    "plane-liviere": {
+      "type": "stdio",
+      "command": "/home/demo/.local/bin/plane-liviere-mcp",
+      "args": [],
+      "env": { "PLANE_LOG_ENV": "/home/demo/.config/plane-mcp/env-alerts" }
+    }
+  }
+}
+```
+
+Tests: `python3 -m unittest liviere/tools/test_plane_liviere_mcp.py` (the server process over stdio against a local
+fake of the API with recorded responses).
+
 **Web.** The alerts page of the project, the settings and the profile switches come with the web app (LS-32); the
 service worker already passes `renotify`/`requireInteraction` and tells open tabs `liviere:alerts`.
 
