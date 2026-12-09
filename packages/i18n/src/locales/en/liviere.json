@@ -662,6 +662,10 @@
         "label": "Alert from the link",
         "close": "Close",
         "not_found": "This alert does not exist or was removed."
+      },
+      "mark": {
+        "critical": "{count, plural, one {Open critical alert} other {# open critical alerts}}",
+        "warning": "{count, plural, one {Open warning} other {# open warnings}}"
       }
     }
   }

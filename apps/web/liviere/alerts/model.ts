@@ -52,6 +52,18 @@ export const countVariant = (counts: TAlertCounts | undefined): Exclude<TAlertBa
   return level ? NOTIFYING_BADGE[level] : undefined;
 };
 
+export type TProjectMarkVariant = "danger" | "warning";
+
+/**
+ * The "!" next to a project's name in the sidebar: red with an open critical alert, otherwise yellow with an open
+ * warning; info and log give no mark. The counts are the `open` (unacknowledged) alerts of `open_counts`.
+ */
+export const projectMarkVariant = (counts: TAlertCounts | undefined): TProjectMarkVariant | undefined => {
+  if ((counts?.critical ?? 0) > 0) return "danger";
+  if ((counts?.warning ?? 0) > 0) return "warning";
+  return undefined;
+};
+
 // Limits of the settings, the same as apps/api/plane/liviere/alerts/rules.py
 export const MAX_RECIPIENTS = 20;
 export const MAX_EMAIL = 254;

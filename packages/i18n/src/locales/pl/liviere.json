@@ -662,6 +662,10 @@
         "label": "Alert z linku",
         "close": "Zamknij",
         "not_found": "Ten alert nie istnieje albo został usunięty."
+      },
+      "mark": {
+        "critical": "{count, plural, one {Otwarty alert krytyczny} few {# otwarte alerty krytyczne} many {# otwartych alertów krytycznych} other {# otwartego alertu krytycznego}}",
+        "warning": "{count, plural, one {Otwarte ostrzeżenie} few {# otwarte ostrzeżenia} many {# otwartych ostrzeżeń} other {# otwartego ostrzeżenia}}"
       }
     }
   }

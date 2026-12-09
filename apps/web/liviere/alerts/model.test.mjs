@@ -20,6 +20,7 @@ import {
   occurrenceParts,
   openTotal,
   parseFilters,
+  projectMarkVariant,
   recipientsShown,
   repeatMinutes,
 } from "./model.ts";
@@ -76,6 +77,15 @@ describe("levels and the menu badge", () => {
     assert.equal(countVariant({ info: 2, warning: 0, critical: 0 }), "info");
     assert.equal(countVariant({ info: 0, warning: 0, critical: 0 }), undefined);
     assert.equal(countVariant(undefined), undefined);
+  });
+
+  test("the project mark: critical wins over a warning, info alone gives none", () => {
+    assert.equal(projectMarkVariant({ info: 3, warning: 2, critical: 1 }), "danger");
+    assert.equal(projectMarkVariant({ info: 0, warning: 0, critical: 2 }), "danger");
+    assert.equal(projectMarkVariant({ info: 3, warning: 1, critical: 0 }), "warning");
+    assert.equal(projectMarkVariant({ info: 5, warning: 0, critical: 0 }), undefined);
+    assert.equal(projectMarkVariant({ info: 0, warning: 0, critical: 0 }), undefined);
+    assert.equal(projectMarkVariant(undefined), undefined);
   });
 });
 
