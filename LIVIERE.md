@@ -884,6 +884,52 @@ by their type only: alert text never reaches the logs, and the alert routes are 
   Polish when the address belongs to a Plane account with a Polish profile. An SMTP error is logged by its type and
   stops neither push nor the other addresses.
 
+**`liviere/tools/plane-alert`** – the command-line client for scripts and agents (Python standard library only, the
+same configuration as `plane-log`: `~/.config/plane-mcp/env` or `$PLANE_LOG_ENV`, variables in the environment
+win). On a server, use the key of a technical account that is a member of only the projects it reports to (not a
+person's key):
+
+```sh
+plane-alert add -p DEMO --level critical --key backup --source backup-script "Backup failed"
+plane-alert add -p DEMO --level warning --key disk-root --body-file report.txt "Disk 92% full"
+plane-alert add -p DEMO --level info --email ops@example.com "Certificate renewed"   # a subset of the addresses
+plane-alert list -p DEMO                    # alerts still on: --status open,acknowledged
+plane-alert list -p DEMO --state all --level warning,critical --since 2026-12-01 --json
+plane-alert resolve -p DEMO --key backup    # after a successful run; nothing to resolve is fine
+plane-alert resolve -p DEMO --id 17
+```
+
+`add` prints `created #17 critical: Backup failed`, `bumped #17 (3 reports, open)` or `escalated #17 to critical`;
+`list` one line per alert (`#17  CRITICAL  open  2026-12-09 03:10  ×3  [backup]  Backup failed  (backup-script)`,
+time in the project's time zone) and `N of TOTAL`. Errors go to standard error with exit code 1, e.g.
+`Alerts are not enabled in project DEMO (a project admin turns them on in the project settings)`. Tests:
+`python3 -m unittest liviere/tools/test_plane_alert.py`. Install like `plane-log`, as a copy of the file in
+`~/.local/bin`.
+
+**`liviere/tools/plane-liviere-mcp`** – an MCP server (stdio) with the tools `alert_create`, `alert_list` (by
+default the alerts still on) and `alert_resolve`, for agents in a conversation: the official Plane MCP server does
+not know the fork's features. It runs next to it, takes the same configuration, and loads `plane-alert` from its own
+directory for the API calls, checks and error messages, so install both files side by side (copies in
+`~/.local/bin`). There is no tool to acknowledge: that stays with people in the browser. API refusals (e.g. alerts
+not enabled) come back as tool results with `isError`. Newline-delimited JSON-RPC, protocol versions `2025-03-26`,
+`2025-06-18` and `2025-11-25`; standard library only. A client entry in `~/.claude.json` (invented path):
+
+```json
+{
+  "mcpServers": {
+    "plane-liviere": {
+      "type": "stdio",
+      "command": "/home/demo/.local/bin/plane-liviere-mcp",
+      "args": [],
+      "env": { "PLANE_LOG_ENV": "/home/demo/.config/plane-mcp/env-alerts" }
+    }
+  }
+}
+```
+
+Tests: `python3 -m unittest liviere/tools/test_plane_liviere_mcp.py` (the server process over stdio against a local
+fake of the API with recorded responses).
+
 **Web.** The alerts page of the project, the settings and the profile switches: _Alerts page_ below. The service
 worker passes `renotify`/`requireInteraction` and tells open tabs `liviere:alerts`.
 
