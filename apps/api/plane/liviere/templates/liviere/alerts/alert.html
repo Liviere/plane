@@ -1,0 +1,39 @@
+{% comment %}Liviere/plane fork: alert e-mail (plane/liviere/alerts/notify.py). No images or styles from outside.{% endcomment %}<!DOCTYPE html>
+<html lang="{{ lang }}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ project_identifier }}: {{ title }}</title>
+  </head>
+  <body style="margin: 0; padding: 0; background: #f4f5f7; font-family: Arial, Helvetica, sans-serif; color: #1f2328">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background: #f4f5f7; padding: 24px 0">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width: 600px; width: 100%; background: #ffffff; border-radius: 6px; overflow: hidden">
+            <tr>
+              <td style="background: {{ colour }}; color: #ffffff; padding: 12px 24px; font-size: 14px; font-weight: bold; letter-spacing: 0.5px">
+                {{ level_name|upper }}{% if reminder %} · {{ texts.reminder }} {{ reminder }}{% endif %}
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 24px">
+                <h1 style="margin: 0 0 16px; font-size: 20px; line-height: 1.3">{{ title }}</h1>
+                <table role="presentation" cellpadding="0" cellspacing="0" style="font-size: 14px; line-height: 1.6; margin-bottom: 16px">
+                  <tr><td style="color: #60646c; padding-right: 16px">{{ texts.project }}</td><td>{{ project_name }} ({{ project_identifier }})</td></tr>
+                  <tr><td style="color: #60646c; padding-right: 16px">{{ texts.time }}</td><td>{{ time }}</td></tr>
+                  {% if source %}<tr><td style="color: #60646c; padding-right: 16px">{{ texts.source }}</td><td>{{ source }}</td></tr>{% endif %}
+                  {% if occurrences > 1 %}<tr><td style="color: #60646c; padding-right: 16px">{{ texts.occurrences }}</td><td>{{ occurrences }} {{ texts.times }}</td></tr>{% endif %}
+                </table>
+                {% if body %}<div style="white-space: pre-wrap; font-family: Menlo, Consolas, monospace; font-size: 13px; background: #f6f8fa; border-left: 4px solid {{ colour }}; padding: 12px 16px; margin-bottom: 16px">{{ body }}</div>{% endif %}
+                {% if link %}<p style="margin: 0"><a href="{{ link }}" style="display: inline-block; background: {{ colour }}; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 4px; font-size: 14px">{{ texts.open }}</a></p>{% endif %}
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 12px 24px; font-size: 12px; color: #60646c; border-top: 1px solid #e6e8eb">{{ texts.footer }}</td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

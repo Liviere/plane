@@ -776,3 +776,165 @@ with the scope `/liviere/push/`, so it controls no page and cannot clash with an
 **Going back** to images without our code: nothing queues the push task there; disable the membership sync first
 (the `liviere:` periodic tasks, see _Disabling the sync_ above). To stop pushes while staying on a fork image,
 remove one of the three variables.
+
+## Alerts (`/api/v1/.../projects/{id}/liviere/alerts/`)
+
+Messages of scripts and AI agents to the people of a project ("the nightly backup failed", "the disk is 92% full"),
+with notifications that get louder with the level, because a lone e-mail is easy to miss. Each project turns the
+feature on separately.
+
+Code: `apps/api/plane/liviere/alerts/` (`rules.py` levels, states and field checks, `services.py` writes,
+`queries.py` filters and counts, `delivery.py` when notifications are due, `notify.py` push and e-mail,
+`messages.py` texts, `serialize.py`, `endpoints.py` handlers shared by both trees, `routes.py`),
+`liviere/app/alerts.py` and `liviere/api/alerts.py` (views), the e-mail templates
+`plane/liviere/templates/liviere/alerts/alert.{html,txt}`, `liviere/models.py`, migration `0012` (tables
+`liviere_alert_settings`, `liviere_alerts`, `liviere_alert_push_opt_outs` and the periodic task row), tasks
+`plane.liviere.tasks.notify_alert` and `repeat_alert_notifications`, and `kind: "alert"` in the service worker
+`apps/web/public/liviere/push-sw.js`. Tests: `plane/tests/contract/api/test_alerts.py`,
+`plane/tests/contract/app/test_alert_notifications.py`.
+
+**No passwords, tokens or customer data in alerts.** The title and body go out by e-mail (outside the server) and
+through the browsers' push services; write what happened and where to look, not the secret itself.
+
+**Levels.**
+
+| Level      | Push                                       | E-mail                                         | State after the report |
+| ---------- | ------------------------------------------ | ---------------------------------------------- | ---------------------- |
+| `log`      | –                                          | –                                              | `closed` at once       |
+| `info`     | yes                                        | –                                              | `open`                 |
+| `warning`  | yes                                        | once                                           | `open`                 |
+| `critical` | yes, again every `critical_repeat_minutes` | at once, again every `critical_repeat_minutes` | `open`                 |
+
+**States.** `open` → `acknowledged` (a person in the browser saw it: repeats stop) → `resolved` (the source, or a
+person, says the problem is over); a `log` entry is `closed` and never open. An `open` or `acknowledged` alert holds
+its `key`: the same key reported again bumps it (`occurrences`, `last_seen_at`) without notifying, also after it was
+acknowledged, so a check that keeps failing every 5 minutes does not ring again after somebody acknowledged it. A
+higher level escalates it instead: new level, title, body, source and `email_to`, `open` again (the acknowledgement
+is cleared) and notified anew. A lower or equal level never lowers it. A `log` never merges. After `resolve` the key
+is free and the next report creates a new alert. Keyed reports of a project take a lock on its settings row one at a
+time, so two parallel reports of a new key give one alert (`created` and `bumped`) and no rejected insert ever
+writes the alert text into the database server's log; a partial unique index on the key of holding alerts stays as
+the guarantee. **Report repeating checks with a `key`**: without one every call is a new alert with its own
+notifications, limited only by the API key throttle (60 requests a minute).
+
+**Switch and roles.** Settings `{enabled, email_recipients, critical_repeat_minutes}`: off, no addresses, 60 by
+default; addresses lower-case, distinct, at most 20; the interval 5–1440 minutes. Read by project admins and
+members in both trees, changed only by project admins in the browser (`PATCH` with an API key: 405 – a key must not
+add an address of its own). While off, every other route answers
+`404 {"error": "Alerts are not enabled in this project", "code": "alerts_disabled"}`. Project admins and members
+report, read, acknowledge (browser only) and resolve; guests and people outside the project get 403. Errors are
+`400 {error, code, field}` and never quote the content sent.
+
+**Endpoints.** `P` = `workspaces/{slug}/projects/{id}/liviere/alerts/`, under `/api/v1/` (API key) and `/api/`
+(session). `{alert}` is the alert's number (`id`).
+
+| Endpoint                                                      | `/api/v1/`             | `/api/` | Result                                                                                                                                       |
+| ------------------------------------------------------------- | ---------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET P settings/`                                             | yes                    | yes     | `{enabled, email_recipients, critical_repeat_minutes}`                                                                                       |
+| `PATCH P settings/`                                           | 405                    | admins  | any of the three fields                                                                                                                      |
+| `POST P`                                                      | yes                    | yes     | `{level, title, body?, source?, key?, email_to?}` → `201 {"result": "created", "alert"}` or `200` with `"bumped"`/`"escalated"`              |
+| `GET P`                                                       | yes                    | yes     | the list, newest `last_seen_at` first, pages of 50 (`per_page` ≤ 200, `cursor`); filters below                                               |
+| `GET P counts/`                                               | yes                    | yes     | open alerts `{info, warning, critical, total}` (not acknowledged)                                                                            |
+| `GET P {alert}/`                                              | yes                    | yes     | the alert                                                                                                                                    |
+| `POST P {alert}/acknowledge/`                                 | 403 `session_required` | yes     | `{changed, alert}`; an alert that is not open: `changed: false`                                                                              |
+| `POST P {alert}/resolve/`                                     | yes                    | yes     | `{changed, alert}`; an alert already resolved or closed: `changed: false`                                                                    |
+| `POST P resolve/` `{key}`                                     | yes                    | yes     | `{resolved: n, results: [alert…]}`; no alert holding the key: `{resolved: 0, results: []}` (a script may call it after every successful run) |
+| `GET /api/workspaces/{slug}/liviere/alerts/enabled-projects/` | –                      | yes     | `{project_ids, open_counts: {project id: {info, warning, critical}}}` for the menu                                                           |
+| `GET`/`PATCH /api/users/me/liviere/alerts/push/`              | –                      | yes     | the profile switches: `{projects: [{id, identifier, name, workspace_slug, workspace_name, push}]}`; `PATCH {project_id, push}`               |
+
+Fields of a report: `level` (required); `title` (required, one line, ≤ 200); `body` (text, ≤ 10,000, lines kept);
+`source` (one line, ≤ 100, e.g. `backup-script`); `key` (≤ 200, no spaces); `email_to` (a subset of the project's
+addresses; another address: `400 email_not_allowed`; missing: all of them; `[]`: no e-mail). An alert:
+`id, project_id, level, status, title, body, source, key, occurrences, first_seen_at, last_seen_at, email_to,
+created_by, acknowledged_by, acknowledged_at, resolved_by, resolved_at, notify_count, last_notified_at,
+next_notify_at, url` (`url` is the alerts page of the project, `/{slug}/projects/{id}/alerts/?alert={id}`).
+
+List filters: `level=warning,critical`; the state either as `state=open|closed|all` (default `all`; `closed` =
+everything not `open`) or as `status=open,acknowledged` (exact states of `open`, `acknowledged`, `resolved`,
+`closed`; an unknown or empty value: `400 invalid_filter`); both `status` and `state` at once: `400 invalid_filter`
+(field `status`), there is no precedence. `since`, `until`: a date (a whole day in the project's time zone) or an ISO
+date and time; an alert is listed when it was seen within the range (first seen not after `until`, last seen not
+before `since`).
+
+**Notifications.** Never sent in the request. A new or escalated alert gets `next_notify_at = now`; after the commit
+the task `notify_alert(id)` delivers it, and the periodic task `liviere: repeat critical alerts` (every minute, row
+in migration `0012`) delivers whatever is due – the repeats of critical alerts and first notifications whose task
+was lost. Both first **reserve** the alert with one conditional `UPDATE … WHERE id = … AND status = 'open' AND
+next_notify_at <= now`, which moves `next_notify_at` to `now + critical_repeat_minutes` for a critical alert (read
+from the settings at that moment, so a changed interval applies from the next repeat) and to NULL otherwise, and
+counts `notify_count`/`last_notified_at`; only the run that changed the row sends. Two overlapping runs therefore
+never notify twice; a worker dying between the reservation and the sending loses that one notification. Acknowledging
+or resolving sets `next_notify_at` to NULL. Nothing is reserved while the feature is off or the project is archived:
+repeats wait and resume (one notification) when it is on again. Tasks take only the alert id, and errors are logged
+by their type only: alert text never reaches the logs, and the alert routes are private in `api_activity_logs`
+(`plane/liviere/search/privacy.py`).
+
+- **Push** to every active admin and member of the project (not guests) with a subscribed browser, minus those who
+  turned alerts of the project off in their profile (`AlertPushOptOut`, on by default). The choice of projects for
+  pushes about new work items (`PushProject`) plays no part, and the author is not left out. Title
+  `DEMO · CRITICAL: Backup failed` (Polish for a `pl` profile: `KRYTYCZNY`, `OSTRZEŻENIE`, `INFORMACJA`), body the
+  start of the alert body (or its source), tag `liviere-alert-<id>`; critical alerts add `renotify` and
+  `requireInteraction`, so every repeat rings and stays until clicked. Needs the VAPID keys of _Push
+  notifications_; without them only e-mail goes out. Sending, removal of dead subscriptions and the SSRF checks are
+  those of _Push notifications_ (`deliver()`/`send_to()` unchanged).
+- **E-mail** (warning, critical) through the instance SMTP configuration (God mode → Email, the same as the password
+  reset); without an SMTP host nothing is sent. One message per address of the project's settings (or of the alert's
+  `email_to` still in the settings – an address removed from the settings gets no further repeat), HTML and text,
+  subject `[CRITICAL] DEMO: Backup failed`, with the level, project, time in the project's time zone, source, count,
+  reminder number, the body and a link built from `WEB_URL` (`APP_BASE_URL` as a fallback; without both, no link).
+  Polish when the address belongs to a Plane account with a Polish profile. An SMTP error is logged by its type and
+  stops neither push nor the other addresses.
+
+**`liviere/tools/plane-alert`** – the command-line client for scripts and agents (Python standard library only, the
+same configuration as `plane-log`: `~/.config/plane-mcp/env` or `$PLANE_LOG_ENV`, variables in the environment
+win). On a server, use the key of a technical account that is a member of only the projects it reports to (not a
+person's key):
+
+```sh
+plane-alert add -p DEMO --level critical --key backup --source backup-script "Backup failed"
+plane-alert add -p DEMO --level warning --key disk-root --body-file report.txt "Disk 92% full"
+plane-alert add -p DEMO --level info --email ops@example.com "Certificate renewed"   # a subset of the addresses
+plane-alert list -p DEMO                    # alerts still on: --status open,acknowledged
+plane-alert list -p DEMO --state all --level warning,critical --since 2026-12-01 --json
+plane-alert resolve -p DEMO --key backup    # after a successful run; nothing to resolve is fine
+plane-alert resolve -p DEMO --id 17
+```
+
+`add` prints `created #17 critical: Backup failed`, `bumped #17 (3 reports, open)` or `escalated #17 to critical`;
+`list` one line per alert (`#17  CRITICAL  open  2026-12-09 03:10  ×3  [backup]  Backup failed  (backup-script)`,
+time in the project's time zone) and `N of TOTAL`. Errors go to standard error with exit code 1, e.g.
+`Alerts are not enabled in project DEMO (a project admin turns them on in the project settings)`. Tests:
+`python3 -m unittest liviere/tools/test_plane_alert.py`. Install like `plane-log`, as a copy of the file in
+`~/.local/bin`.
+
+**`liviere/tools/plane-liviere-mcp`** – an MCP server (stdio) with the tools `alert_create`, `alert_list` (by
+default the alerts still on) and `alert_resolve`, for agents in a conversation: the official Plane MCP server does
+not know the fork's features. It runs next to it, takes the same configuration, and loads `plane-alert` from its own
+directory for the API calls, checks and error messages, so install both files side by side (copies in
+`~/.local/bin`). There is no tool to acknowledge: that stays with people in the browser. API refusals (e.g. alerts
+not enabled) come back as tool results with `isError`. Newline-delimited JSON-RPC, protocol versions `2025-03-26`,
+`2025-06-18` and `2025-11-25`; standard library only. A client entry in `~/.claude.json` (invented path):
+
+```json
+{
+  "mcpServers": {
+    "plane-liviere": {
+      "type": "stdio",
+      "command": "/home/demo/.local/bin/plane-liviere-mcp",
+      "args": [],
+      "env": { "PLANE_LOG_ENV": "/home/demo/.config/plane-mcp/env-alerts" }
+    }
+  }
+}
+```
+
+Tests: `python3 -m unittest liviere/tools/test_plane_liviere_mcp.py` (the server process over stdio against a local
+fake of the API with recorded responses).
+
+**Web.** The alerts page of the project, the settings and the profile switches come with the web app; the
+service worker already passes `renotify`/`requireInteraction` and tells open tabs `liviere:alerts`.
+
+**Going back** to images without our code: disable the periodic task first (`liviere: repeat critical alerts`, see
+_Disabling the sync_ above); the tables stay unused. `migrate liviere 0011` on a fork image removes them and the
+periodic task row. To stop alert notifications while staying on a fork image, turn the feature off in the project
+(disabling the periodic task stops only the repeats).

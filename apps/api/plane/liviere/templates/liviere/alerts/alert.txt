@@ -1,0 +1,16 @@
+{% autoescape off %}{{ level_name|upper }}{% if reminder %} · {{ texts.reminder }} {{ reminder }}{% endif %}
+
+{{ title }}
+
+{{ texts.project }}: {{ project_name }} ({{ project_identifier }})
+{{ texts.time }}: {{ time }}{% if source %}
+{{ texts.source }}: {{ source }}{% endif %}{% if occurrences > 1 %}
+{{ texts.occurrences }}: {{ occurrences }} {{ texts.times }}{% endif %}
+{% if body %}
+{{ body }}
+{% endif %}{% if link %}
+{{ texts.open }}: {{ link }}
+{% endif %}
+--
+{{ texts.footer }}
+{% endautoescape %}

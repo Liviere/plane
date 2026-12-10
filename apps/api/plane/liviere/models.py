@@ -11,6 +11,7 @@ from django.db import models
 
 # Module imports
 from plane.liviere.activity.kinds import DEFAULT_KINDS
+from plane.liviere.alerts.rules import KEY_HOLDING_STATUSES
 
 
 def default_activity_kinds():
@@ -407,3 +408,92 @@ class DecisionEvent(models.Model):
     class Meta:
         db_table = "liviere_decision_events"
         indexes = [models.Index(fields=["decision", "occurred_at"], name="liviere_decision_event_time")]
+
+
+# Alerts (plane/liviere/alerts): messages of scripts and agents to the people of a project, with push and e-mail
+# notifications that get louder with the level. The states and levels are defined in plane/liviere/alerts/rules.py.
+
+
+class AlertSettings(models.Model):
+    """Per-project switch of the "Alerts" feature, the addresses alert e-mails may go to and how often an
+    unacknowledged critical alert notifies again. Changed only by project admins in the browser."""
+
+    project = models.OneToOneField("db.Project", on_delete=models.CASCADE, related_name="+", primary_key=True)
+    enabled = models.BooleanField(default=False)
+    # Lower-case addresses, distinct; an alert may choose a subset (Alert.email_to), never another address
+    email_recipients = models.JSONField(default=list)
+    critical_repeat_minutes = models.PositiveSmallIntegerField(default=60)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+
+    class Meta:
+        db_table = "liviere_alert_settings"
+
+
+class Alert(models.Model):
+    """One alert of a project. A report with the `key` of an alert that is still open or acknowledged bumps it
+    (occurrences, last_seen_at) instead of creating a new one.
+
+    Notifications: `next_notify_at` is the moment the next notification is due (NULL: none). A notification is
+    sent only after its alert was reserved by a conditional UPDATE of this column (plane/liviere/alerts/delivery.py),
+    so overlapping runs never notify twice."""
+
+    id = models.BigAutoField(primary_key=True)
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="+")
+    level = models.CharField(max_length=10)
+    status = models.CharField(max_length=15)
+    title = models.CharField(max_length=200)
+    body = models.TextField(blank=True, default="")
+    source = models.CharField(max_length=100, null=True)
+    key = models.CharField(max_length=200, null=True)
+    occurrences = models.PositiveIntegerField(default=1)
+    first_seen_at = models.DateTimeField()
+    last_seen_at = models.DateTimeField()
+    # NULL: every address of the project's settings; a list: those of them still in the settings when sending
+    email_to = models.JSONField(null=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    acknowledged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    acknowledged_at = models.DateTimeField(null=True)
+    resolved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    resolved_at = models.DateTimeField(null=True)
+    notify_count = models.PositiveIntegerField(default=0)
+    last_notified_at = models.DateTimeField(null=True)
+    next_notify_at = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "liviere_alerts"
+        indexes = [
+            models.Index(fields=["project", "-last_seen_at"], name="liviere_alert_project_seen"),
+            models.Index(fields=["project", "status"], name="liviere_alert_project_status"),
+            models.Index(
+                fields=["next_notify_at"],
+                name="liviere_alert_due",
+                condition=models.Q(next_notify_at__isnull=False),
+            ),
+        ]
+        constraints = [
+            # One alert per key among those holding it (rules.KEY_HOLDING_STATUSES)
+            models.UniqueConstraint(
+                fields=["project", "key"],
+                name="liviere_alert_holding_key",
+                condition=models.Q(key__isnull=False, status__in=list(KEY_HOLDING_STATUSES)),
+            )
+        ]
+
+
+class AlertPushOptOut(models.Model):
+    """A person who turned off push notifications about the alerts of one project (Profile → Notifications).
+    Push about alerts is on by default for every admin and member of a project with a subscribed browser."""
+
+    id = models.BigAutoField(primary_key=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="+")
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "liviere_alert_push_opt_outs"
+        constraints = [models.UniqueConstraint(fields=["user", "project"], name="liviere_alert_push_opt_out")]

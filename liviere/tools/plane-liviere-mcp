@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
+"""
+plane-liviere-mcp: an MCP server (stdio) for features of the Liviere/plane fork that the official Plane MCP server
+does not know. Tools: alert_create, alert_list, alert_resolve (acknowledging stays with people in the browser).
+
+It runs next to the official server, with the same configuration file: ~/.config/plane-mcp/env (or
+$PLANE_LOG_ENV) with PLANE_API_KEY, PLANE_WORKSPACE_SLUG, PLANE_BASE_URL; variables in the environment win.
+The API calls, their checks and error messages are those of `plane-alert`, loaded from the same directory: install
+both files side by side (e.g. copies in ~/.local/bin). Only the Python standard library is needed.
+
+Transport: newline-delimited JSON-RPC 2.0 on standard input and output; diagnostics go to standard error only.
+Protocol versions 2025-03-26, 2025-06-18 and 2025-11-25 (`initialize` answers the client's version when it is one
+of them, the newest otherwise); requests without `initialize` are served as well. See LIVIERE.md ("Alerts").
+"""
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import sys
+
+SERVER_NAME = "plane-liviere-mcp"
+SERVER_VERSION = "1.0.0"
+PROTOCOL_VERSIONS = ("2025-03-26", "2025-06-18", "2025-11-25")
+
+PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL_ERROR = -32700, -32600, -32601, -32602, -32603
+
+INSTRUCTIONS = (
+    "Alerts of a Plane project: messages to the people of the project that something needs attention. Report "
+    "repeating checks with a `key` (the same key bumps the alert instead of creating a new one until it is "
+    "resolved) and resolve it by key when the problem is over. Never put passwords, tokens or customer data in an "
+    "alert: it is sent by e-mail. Only people acknowledge alerts, in the browser."
+)
+
+
+def load_plane_alert():
+    """The plane-alert command next to this file (its configuration, API client and operations)."""
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "plane-alert")
+    if not os.path.exists(path):
+        raise SystemExit(f"{SERVER_NAME}: plane-alert not found next to this file ({path}); install both together")
+    loader = importlib.machinery.SourceFileLoader("plane_alert", path)
+    spec = importlib.util.spec_from_loader("plane_alert", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+plane_alert = load_plane_alert()
+
+PROJECT = {"type": "string", "description": "Project identifier (e.g. DEMO), id or name"}
+
+TOOLS = [
+    {
+        "name": "alert_create",
+        "title": "Report an alert",
+        "description": (
+            "Reports an alert in a Plane project. Levels: log (only stored), info (push notification), warning "
+            "(push and one e-mail), critical (push and e-mail, repeated until a person acknowledges it or it is "
+            "resolved). With `key`, an alert still open or acknowledged with the same key is bumped instead (a "
+            "higher level escalates it and notifies again). Returns result (created, bumped or escalated) and the "
+            "alert. Fails when alerts are not enabled in the project."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": PROJECT,
+                "level": {"type": "string", "enum": list(plane_alert.LEVELS)},
+                "title": {"type": "string", "maxLength": 200, "description": "One line"},
+                "body": {"type": "string", "maxLength": 10000, "description": "Details, lines kept"},
+                "key": {"type": "string", "maxLength": 200, "description": "Repeat key without spaces, e.g. disk-root"},
+                "source": {"type": "string", "maxLength": 100, "description": "Who reports, e.g. backup-script"},
+                "email_to": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Subset of the project's alert e-mail addresses (default: all; [] for none)",
+                },
+            },
+            "required": ["project", "level", "title"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "alert_list",
+        "title": "List alerts",
+        "description": (
+            "Lists alerts of a project, newest first. By default the alerts still on (status open and "
+            "acknowledged). Filter with `status` (comma-separated: open, acknowledged, resolved, closed) or `state` "
+            "(open, closed, all), `level` (comma-separated), `since`/`until` (YYYY-MM-DD or ISO date and time)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": PROJECT,
+                "level": {"type": "string", "description": "e.g. warning,critical"},
+                "state": {"type": "string", "enum": list(plane_alert.STATES)},
+                "status": {"type": "string", "description": "e.g. open,acknowledged"},
+                "since": {"type": "string"},
+                "until": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": plane_alert.MAX_PER_PAGE, "default": 20},
+            },
+            "required": ["project"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "alert_resolve",
+        "title": "Resolve an alert",
+        "description": (
+            "Marks an alert as resolved (the problem is over): repeats stop and its key is free again. Give the "
+            "alert `id` or its `key`; resolving a key with no alert holding it is not an error (resolved: 0)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": PROJECT,
+                "id": {"type": "integer", "minimum": 1},
+                "key": {"type": "string"},
+            },
+            "required": ["project"],
+            "additionalProperties": False,
+        },
+    },
+]
+TOOL_NAMES = {tool["name"] for tool in TOOLS}
+
+
+class ToolError(Exception):
+    """A problem the model can fix (bad arguments, an API refusal): reported in the result with isError."""
+
+
+def _text(arguments, name, required=False):
+    value = arguments.get(name)
+    if value is None:
+        if required:
+            raise ToolError(f"'{name}' is required")
+        return None
+    if not isinstance(value, str):
+        raise ToolError(f"'{name}' must be a string")
+    return value
+
+
+def _check(arguments, tool):
+    schema = next(t["inputSchema"] for t in TOOLS if t["name"] == tool)
+    unknown = sorted(set(arguments) - set(schema["properties"]))
+    if unknown:
+        raise ToolError(f"Unknown argument(s): {', '.join(unknown)}")
+
+
+def alert_create(plane, arguments):
+    email_to = arguments.get("email_to")
+    if email_to is not None and (not isinstance(email_to, list) or not all(isinstance(a, str) for a in email_to)):
+        raise ToolError("'email_to' must be a list of e-mail addresses")
+    return plane_alert.report(
+        plane,
+        _text(arguments, "project", required=True),
+        _text(arguments, "level", required=True),
+        _text(arguments, "title", required=True),
+        body=_text(arguments, "body"),
+        key=_text(arguments, "key"),
+        source=_text(arguments, "source"),
+        email_to=email_to,
+    )
+
+
+def alert_list(plane, arguments):
+    limit = arguments.get("limit", 20)
+    if isinstance(limit, bool) or not isinstance(limit, int):
+        raise ToolError("'limit' must be an integer")
+    response = plane_alert.list_alerts(
+        plane,
+        _text(arguments, "project", required=True),
+        level=_text(arguments, "level"),
+        state=_text(arguments, "state"),
+        status=_text(arguments, "status"),
+        since=_text(arguments, "since"),
+        until=_text(arguments, "until"),
+        limit=limit,
+    )
+    return {
+        "results": response["results"],
+        "total": response.get("total_count", len(response["results"])),
+        "has_more": bool(response.get("next_page_results")),
+    }
+
+
+def alert_resolve(plane, arguments):
+    alert_id = arguments.get("id")
+    if alert_id is not None and (isinstance(alert_id, bool) or not isinstance(alert_id, int)):
+        raise ToolError("'id' must be an integer")
+    key = _text(arguments, "key")
+    if (alert_id is None) == (key is None):
+        raise ToolError("Give either 'id' or 'key'")
+    return plane_alert.resolve(plane, _text(arguments, "project", required=True), alert_id=alert_id, key=key)
+
+
+HANDLERS = {"alert_create": alert_create, "alert_list": alert_list, "alert_resolve": alert_resolve}
+
+
+class Server:
+    def __init__(self, plane_factory=None):
+        # Configuration is read on the first tool call, so a missing file is a tool error, not a dead server
+        self.plane_factory = plane_factory or (lambda: plane_alert.Plane(plane_alert.load_config(), SERVER_NAME))
+        self.plane = None
+
+    def initialize(self, params):
+        requested = params.get("protocolVersion") if isinstance(params, dict) else None
+        version = requested if requested in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[-1]
+        return {
+            "protocolVersion": version,
+            "capabilities": {"tools": {"listChanged": False}},
+            "serverInfo": {"name": SERVER_NAME, "title": "Plane (Liviere fork)", "version": SERVER_VERSION},
+            "instructions": INSTRUCTIONS,
+        }
+
+    def call_tool(self, params):
+        if not isinstance(params, dict) or not isinstance(params.get("name"), str):
+            raise RpcError(INVALID_PARAMS, "tools/call needs a tool name")
+        name = params["name"]
+        if name not in TOOL_NAMES:
+            raise RpcError(INVALID_PARAMS, f"Unknown tool: {name}")
+        arguments = params.get("arguments") or {}
+        if not isinstance(arguments, dict):
+            raise RpcError(INVALID_PARAMS, "arguments must be an object")
+        try:
+            _check(arguments, name)
+            if self.plane is None:
+                self.plane = self.plane_factory()
+            result = HANDLERS[name](self.plane, arguments)
+        except (ToolError, plane_alert.Failure) as e:
+            return {"content": [{"type": "text", "text": str(e)}], "isError": True}
+        return {
+            "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False, indent=2)}],
+            "structuredContent": result,
+        }
+
+    def handle(self, message):
+        """The response to one message, or None for a notification."""
+        if (
+            not isinstance(message, dict)
+            or message.get("jsonrpc") != "2.0"
+            or not isinstance(message.get("method"), str)
+        ):
+            return error_response(
+                message.get("id") if isinstance(message, dict) else None, INVALID_REQUEST, "Invalid request"
+            )
+        if "id" not in message:
+            return None  # notifications/initialized, notifications/cancelled, …
+        request_id, method, params = message["id"], message["method"], message.get("params") or {}
+        try:
+            if method == "initialize":
+                result = self.initialize(params)
+            elif method == "ping":
+                result = {}
+            elif method == "tools/list":
+                result = {"tools": TOOLS}
+            elif method == "tools/call":
+                result = self.call_tool(params)
+            else:
+                raise RpcError(METHOD_NOT_FOUND, f"Method not found: {method}")
+        except RpcError as e:
+            return error_response(request_id, e.code, str(e))
+        except Exception as e:
+            print(f"{SERVER_NAME}: {type(e).__name__}", file=sys.stderr)
+            return error_response(request_id, INTERNAL_ERROR, "Internal error")
+        return {"jsonrpc": "2.0", "id": request_id, "result": result}
+
+
+class RpcError(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def error_response(request_id, code, message):
+    return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
+
+
+def serve(stdin=None, stdout=None, server=None):
+    stdin, stdout, server = stdin or sys.stdin, stdout or sys.stdout, server or Server()
+    for line in stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            message = json.loads(line)
+        except ValueError:
+            response = error_response(None, PARSE_ERROR, "Parse error")
+        else:
+            response = server.handle(message)
+        if response is not None:
+            # ASCII on the wire (non-ASCII as \u escapes): independent of the locale's encoding
+            stdout.write(json.dumps(response) + "\n")
+            stdout.flush()
+
+
+def main():
+    for stream in (sys.stdin, sys.stdout):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    try:
+        serve()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

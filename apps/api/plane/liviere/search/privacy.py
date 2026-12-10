@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
-# Routes whose requests and responses carry work item or decision text. APITokenLogMiddleware
+# Routes whose requests and responses carry work item, decision or alert text. APITokenLogMiddleware
 # (plane/middleware/logger.py, hook marked "Liviere/plane fork") keeps a row for them in api_activity_logs, but
 # without the query string, the request body and the response body. Kept free of model imports: the middleware
 # imports it at load time.
@@ -14,6 +14,8 @@ _PRIVATE_API_PATHS = (
     # Decision register (plane/liviere/decisions): requests and responses carry the text of decisions. Both
     # trees: a request with an X-Api-Key header to the session routes is refused (401) but logged all the same
     re.compile(r"^/api/(v1/)?workspaces/[^/]+/projects/[^/]+/liviere/decisions(/.*)?$"),
+    # Alerts (plane/liviere/alerts): titles and bodies of alerts, both trees for the same reason
+    re.compile(r"^/api/(v1/)?workspaces/[^/]+/projects/[^/]+/liviere/alerts(/.*)?$"),
 )
 
 

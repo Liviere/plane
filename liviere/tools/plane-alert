@@ -1,0 +1,357 @@
+#!/usr/bin/env python3
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
+"""
+plane-alert: alerts of the Liviere/plane fork from the command line, for scripts and AI agents.
+
+An alert tells the people of a project that something needs attention. Levels: log (only stored), info (push),
+warning (push and one e-mail), critical (push and e-mail, repeated until a person acknowledges it in the browser or
+the source resolves it). Report repeating checks with --key: the same key bumps the alert instead of creating a new
+one, until it is resolved. Never put passwords, tokens or customer data in an alert: it goes out by e-mail.
+Only the Python standard library is needed. See LIVIERE.md ("Alerts").
+
+Configuration (the same file as the Plane MCP server; variables set in the environment win):
+    ~/.config/plane-mcp/env (or $PLANE_LOG_ENV) with PLANE_API_KEY, PLANE_WORKSPACE_SLUG, PLANE_BASE_URL
+
+Examples:
+    plane-alert add -p DEMO --level critical --key backup --source backup-script "Backup failed"
+    plane-alert add -p DEMO --level warning --key disk-root --body-file report.txt "Disk 92% full"
+    plane-alert add -p DEMO --level info --email ops@example.com "Certificate renewed"
+    plane-alert list -p DEMO                     # alerts still on: open and acknowledged
+    plane-alert list -p DEMO --state all --level warning,critical --since 2026-12-01 --json
+    plane-alert resolve -p DEMO --key backup     # after a successful run; nothing to resolve is fine
+    plane-alert resolve -p DEMO --id 17
+"""
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+ENV_FILE = os.path.expanduser(os.environ.get("PLANE_LOG_ENV", "~/.config/plane-mcp/env"))
+LEVELS = ("log", "info", "warning", "critical")
+STATES = ("open", "closed", "all")
+STATUSES = ("open", "acknowledged", "resolved", "closed")
+# Alerts that are still on: open, or acknowledged but not resolved yet
+DEFAULT_STATUS = "open,acknowledged"
+MAX_PER_PAGE = 200
+
+
+class Failure(Exception):
+    """An error to show to the user; `code` and `field` come from the API when it answered with one."""
+
+    def __init__(self, message, status=None, code=None, field=None):
+        super().__init__(message)
+        self.status = status
+        self.code = code
+        self.field = field
+
+
+def load_config():
+    values = {}
+    if os.path.exists(ENV_FILE):
+        with open(ENV_FILE, encoding="utf-8") as env:
+            for line in env:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key, _, value = line.partition("=")
+                    values[key.strip()] = value.strip().strip("'\"")
+    config = {
+        name: os.environ.get(name) or values.get(name, "")
+        for name in ("PLANE_API_KEY", "PLANE_WORKSPACE_SLUG", "PLANE_BASE_URL")
+    }
+    missing = [name for name, value in config.items() if not value]
+    if missing:
+        raise Failure(f"Missing {', '.join(missing)} (environment or {ENV_FILE})")
+    return config
+
+
+class Plane:
+    def __init__(self, config, agent="plane-alert"):
+        self.base = config["PLANE_BASE_URL"].rstrip("/") + "/api/v1/workspaces/" + config["PLANE_WORKSPACE_SLUG"]
+        self.key = config["PLANE_API_KEY"]
+        self.agent = agent
+
+    def request(self, method, url, params=None, body=None):
+        if params:
+            url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(url, data=data, method=method)
+        request.add_header("X-Api-Key", self.key)
+        request.add_header("Accept", "application/json")
+        request.add_header("User-Agent", self.agent)
+        if data is not None:
+            request.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                body_bytes = response.read()
+        except urllib.error.HTTPError as e:
+            raise api_failure(e.code, e.read().decode(errors="replace"))
+        except urllib.error.URLError as e:
+            raise Failure(f"Cannot reach Plane: {e.reason}")
+        return json.loads(body_bytes) if body_bytes else None
+
+    def project(self, ref):
+        """Project by identifier (DEMO), id or name."""
+        projects = self.request("GET", f"{self.base}/projects/", {"per_page": 100})["results"]
+        for project in projects:
+            if ref.lower() in (project["identifier"].lower(), str(project["id"]), project["name"].lower()):
+                return project
+        known = ", ".join(sorted(p["identifier"] for p in projects))
+        raise Failure(f"Project {ref} not found (projects of this key: {known or 'none'})")
+
+    def alerts(self, project, path=""):
+        return f"{self.base}/projects/{project['id']}/liviere/alerts/{path}"
+
+
+def api_failure(status, text):
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        parsed = None
+    if not isinstance(parsed, dict):
+        return Failure(f"HTTP {status}: {text.strip()[:300] or 'no details'}", status)
+    message = parsed.get("error") or parsed.get("detail") or json.dumps(parsed)[:300]
+    field = parsed.get("field")
+    if field and f"'{field}'" not in message:
+        message = f"{message} (field: {field})"
+    return Failure(f"HTTP {status}: {message}", status, parsed.get("code"), field)
+
+
+def explained(failure, project_ref):
+    """The failure with a hint for the errors people meet most."""
+    if failure.code == "alerts_disabled":
+        return Failure(
+            f"Alerts are not enabled in project {project_ref} (a project admin turns them on in the project settings)",
+            failure.status,
+            failure.code,
+        )
+    if failure.code == "email_not_allowed":
+        return Failure(
+            f"{failure} – only addresses of the project's alert settings may be chosen",
+            failure.status,
+            failure.code,
+            failure.field,
+        )
+    if failure.status == 403:
+        return Failure(
+            f"{failure} – the key's account must be an admin or member of project {project_ref}",
+            failure.status,
+            failure.code,
+        )
+    return failure
+
+
+def emails(value):
+    """A comma-separated list of addresses, or None."""
+    if value is None:
+        return None
+    return [part.strip() for part in value.split(",") if part.strip()]
+
+
+def read_body(text=None, path=None):
+    if path is None:
+        return text
+    if path == "-":
+        return sys.stdin.read()
+    try:
+        with open(path, encoding="utf-8") as file:
+            return file.read()
+    except OSError as e:
+        raise Failure(f"Cannot read {path}: {e.strerror}")
+
+
+# Operations (shared with the MCP server plane-liviere-mcp)
+
+
+def report(plane, project_ref, level, title, body=None, key=None, source=None, email_to=None):
+    """{"result": "created"|"bumped"|"escalated", "alert": {...}}"""
+    if level not in LEVELS:
+        raise Failure(f"level must be one of {', '.join(LEVELS)}")
+    project = plane.project(project_ref)
+    data = {"level": level, "title": title}
+    for name, value in (("body", body), ("key", key), ("source", source), ("email_to", email_to)):
+        if value is not None:
+            data[name] = value
+    try:
+        return plane.request("POST", plane.alerts(project), body=data)
+    except Failure as e:
+        raise explained(e, project_ref)
+
+
+def list_alerts(plane, project_ref, level=None, state=None, status=None, since=None, until=None, limit=20):
+    """The API's page of alerts, newest first. Without `state` and `status`: the alerts still on."""
+    if state and status:
+        raise Failure("Use either state or status, not both")
+    if not state and not status:
+        status = DEFAULT_STATUS
+    if not 1 <= limit <= MAX_PER_PAGE:
+        raise Failure(f"The limit must be between 1 and {MAX_PER_PAGE}")
+    project = plane.project(project_ref)
+    params = {"level": level, "state": state, "status": status, "since": since, "until": until, "per_page": limit}
+    try:
+        response = plane.request("GET", plane.alerts(project), params)
+    except Failure as e:
+        raise explained(e, project_ref)
+    response["project"] = {"identifier": project["identifier"], "timezone": project.get("timezone")}
+    return response
+
+
+def resolve(plane, project_ref, alert_id=None, key=None):
+    """By id: {"changed", "alert"}; by key: {"resolved": n, "results": [...]}."""
+    if (alert_id is None) == (key is None):
+        raise Failure("Give either an alert id or a key")
+    project = plane.project(project_ref)
+    try:
+        if alert_id is not None:
+            return plane.request("POST", plane.alerts(project, f"{int(alert_id)}/resolve/"))
+        return plane.request("POST", plane.alerts(project, "resolve/"), body={"key": key})
+    except Failure as e:
+        raise explained(e, project_ref)
+
+
+# Output
+
+
+def local(value, tz_name):
+    if not value:
+        return "-"
+    try:
+        tz = ZoneInfo(tz_name or "UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = ZoneInfo("UTC")
+    return datetime.fromisoformat(value).astimezone(tz).strftime("%Y-%m-%d %H:%M")
+
+
+def alert_line(alert, tz_name=None):
+    parts = [
+        f"#{alert['id']:<5}",
+        f"{alert['level'].upper():<8}",
+        f"{alert['status']:<12}",
+        local(alert["last_seen_at"], tz_name),
+    ]
+    if alert["occurrences"] > 1:
+        parts.append(f"×{alert['occurrences']}")
+    if alert.get("key"):
+        parts.append(f"[{alert['key']}]")
+    parts.append(alert["title"])
+    if alert.get("source"):
+        parts.append(f"({alert['source']})")
+    return "  ".join(parts)
+
+
+def command_add(plane, args):
+    body = read_body(args.body, args.body_file)
+    response = report(
+        plane,
+        args.project,
+        args.level,
+        args.title,
+        body=body,
+        key=args.key,
+        source=args.source,
+        email_to=emails(args.email),
+    )
+    if not args.json:
+        alert = response["alert"]
+        if response["result"] == "created":
+            print(f"created #{alert['id']} {alert['level']}: {alert['title']}")
+        elif response["result"] == "escalated":
+            print(f"escalated #{alert['id']} to {alert['level']} ({alert['occurrences']} reports)")
+        else:
+            print(f"bumped #{alert['id']} ({alert['occurrences']} reports, {alert['status']})")
+    return response
+
+
+def command_list(plane, args):
+    response = list_alerts(
+        plane,
+        args.project,
+        level=args.level,
+        state=args.state,
+        status=args.status,
+        since=args.since,
+        until=args.until,
+        limit=args.limit,
+    )
+    if not args.json:
+        tz_name = response["project"]["timezone"]
+        for alert in response["results"]:
+            print(alert_line(alert, tz_name))
+        total = response.get("total_count", len(response["results"]))
+        print(f"{len(response['results'])} of {total}")
+    return response
+
+
+def command_resolve(plane, args):
+    response = resolve(plane, args.project, alert_id=args.id, key=args.key)
+    if not args.json:
+        if args.id is not None:
+            alert = response["alert"]
+            print(
+                f"resolved #{alert['id']}" if response["changed"] else f"#{alert['id']} was already {alert['status']}"
+            )
+        elif response["resolved"]:
+            print(", ".join(f"resolved #{alert['id']}" for alert in response["results"]))
+        else:
+            print(f"nothing to resolve for key {args.key}")
+    return response
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="plane-alert", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("-p", "--project", required=True, help="project identifier, e.g. DEMO")
+    common.add_argument("--json", action="store_true", help="print the API response as JSON")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    add = commands.add_parser("add", parents=[common], help="report an alert")
+    add.add_argument("title", help="one line, at most 200 characters")
+    add.add_argument("--level", required=True, choices=LEVELS)
+    add.add_argument("--key", help="repeat key: the same key bumps the alert until it is resolved")
+    add.add_argument("--source", help="who reports, e.g. backup-script")
+    add.add_argument("--email", help="comma-separated subset of the project's alert addresses (default: all)")
+    body = add.add_mutually_exclusive_group()
+    body.add_argument("--body", help="details, at most 10,000 characters")
+    body.add_argument("--body-file", help='file with the details ("-" reads standard input)')
+
+    show = commands.add_parser("list", parents=[common], help="alerts, newest first")
+    show.add_argument("--level", help="comma-separated levels, e.g. warning,critical")
+    states = show.add_mutually_exclusive_group()
+    states.add_argument("--state", choices=STATES, help="open (not acknowledged), closed (the rest) or all")
+    states.add_argument("--status", help=f"comma-separated states of {', '.join(STATUSES)} (default: {DEFAULT_STATUS})")
+    show.add_argument("--since", help="YYYY-MM-DD or an ISO date and time")
+    show.add_argument("--until", help="YYYY-MM-DD or an ISO date and time")
+    show.add_argument(
+        "-n", "--limit", type=int, default=20, help=f"at most this many (default: 20, max {MAX_PER_PAGE})"
+    )
+
+    done = commands.add_parser("resolve", parents=[common], help="the problem is over: close the alert")
+    which = done.add_mutually_exclusive_group(required=True)
+    which.add_argument("--id", type=int, help="alert number")
+    which.add_argument("--key", help="the alert holding this key (none is fine)")
+
+    args = parser.parse_args(argv)
+    handlers = {"add": command_add, "list": command_list, "resolve": command_resolve}
+    try:
+        result = handlers[args.command](Plane(load_config()), args)
+    except Failure as e:
+        print(f"plane-alert: {e}", file=sys.stderr)
+        return 1
+    if args.json and result is not None:
+        result = {k: v for k, v in result.items() if k != "project"}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

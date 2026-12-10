@@ -33,7 +33,9 @@ from .unread import (
 )
 from .views import PageApiBlockEndpoint
 
+from . import alerts as alert_views
 from . import decisions as decision_views
+from plane.liviere.alerts.routes import alert_patterns
 from plane.liviere.decisions.routes import decision_patterns
 
 DECISION_VIEWS = {
@@ -48,6 +50,16 @@ DECISION_VIEWS = {
     "import": decision_views.DecisionImportEndpoint,
     "detail": decision_views.DecisionDetailEndpoint,
     "action": decision_views.DecisionActionEndpoint,
+}
+
+ALERT_VIEWS = {
+    "settings": alert_views.AlertSettingsEndpoint,
+    "list": alert_views.AlertsEndpoint,
+    "counts": alert_views.AlertCountsEndpoint,
+    "resolve-key": alert_views.AlertResolveByKeyEndpoint,
+    "detail": alert_views.AlertDetailEndpoint,
+    "acknowledge": alert_views.AlertAcknowledgeEndpoint,
+    "resolve": alert_views.AlertResolveEndpoint,
 }
 
 urlpatterns = [
@@ -185,5 +197,22 @@ urlpatterns.append(
         "workspaces/<str:slug>/liviere/decisions/enabled-projects/",
         decision_views.DecisionEnabledProjectsEndpoint.as_view(http_method_names=["get"]),
         name="liviere-decisions-enabled-projects",
+    )
+)
+
+# Alerts (plane/liviere/alerts)
+urlpatterns += alert_patterns(ALERT_VIEWS, "")
+urlpatterns.append(
+    path(
+        "workspaces/<str:slug>/liviere/alerts/enabled-projects/",
+        alert_views.AlertEnabledProjectsEndpoint.as_view(http_method_names=["get"]),
+        name="liviere-alerts-enabled-projects",
+    )
+)
+urlpatterns.append(
+    path(
+        "users/me/liviere/alerts/push/",
+        alert_views.AlertPushSettingsEndpoint.as_view(http_method_names=["get", "patch"]),
+        name="liviere-alerts-push-settings",
     )
 )
