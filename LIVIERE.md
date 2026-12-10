@@ -809,11 +809,12 @@ through the browsers' push services; write what happened and where to look, not 
 person, says the problem is over); a `log` entry is `closed` and never open. An `open` or `acknowledged` alert holds
 its `key`: the same key reported again bumps it (`occurrences`, `last_seen_at`) without notifying, also after it was
 acknowledged, so a check that keeps failing every 5 minutes does not ring again after somebody acknowledged it. A
-higher level escalates it instead: new level, title, body, source and `email_to`, `open` again (the
-acknowledgement is cleared) and notified anew. A lower or equal level never lowers it. A `log` never merges. After
-`resolve` the key is free and the next report creates a new alert. One alert per key and project among the
-holding states is guaranteed by a partial unique index; two parallel reports of a new key give one alert (`created`
-and `bumped`). **Report repeating checks with a `key`**: without one every call is a new alert with its own
+higher level escalates it instead: new level, title, body, source and `email_to`, `open` again (the acknowledgement
+is cleared) and notified anew. A lower or equal level never lowers it. A `log` never merges. After `resolve` the key
+is free and the next report creates a new alert. Keyed reports of a project take a lock on its settings row one at a
+time, so two parallel reports of a new key give one alert (`created` and `bumped`) and no rejected insert ever
+writes the alert text into the database server's log; a partial unique index on the key of holding alerts stays as
+the guarantee. **Report repeating checks with a `key`**: without one every call is a new alert with its own
 notifications, limited only by the API key throttle (60 requests a minute).
 
 **Switch and roles.** Settings `{enabled, email_recipients, critical_repeat_minutes}`: off, no addresses, 60 by

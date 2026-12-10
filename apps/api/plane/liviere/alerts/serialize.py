@@ -14,7 +14,7 @@ def _moment(value):
 
 
 def alert_path(slug, project_id, alert_id):
-    """The alerts page of the project with the alert highlighted (the web page is LS-32)."""
+    """The alerts page of the project with the alert highlighted (a page of the web app)."""
     return f"/{slug}/projects/{project_id}/alerts/?alert={alert_id}"
 
 

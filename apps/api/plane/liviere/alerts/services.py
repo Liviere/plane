@@ -4,11 +4,13 @@
 
 """Writes of alerts and alert settings.
 
-Reports with a key: the alert holding the key (open or acknowledged, rules.KEY_HOLDING_STATUSES) is locked with
-select_for_update and bumped; when there is none, a new one is inserted in a savepoint. Two parallel reports of a
-new key both find nothing; the partial unique index lets one insert through and the other gets IntegrityError,
-which rolls back only its savepoint: it then finds the first one's alert (committed by then, READ COMMITTED) and
-bumps it. Requests run in autocommit (no ATOMIC_REQUESTS), so each write opens its own transaction.
+Reports with a key queue on the project's AlertSettings row (select_for_update, held to the commit), then bump the
+alert holding the key (open or acknowledged, rules.KEY_HOLDING_STATUSES) or insert a new one. So two parallel
+reports of a new key never both insert: the second waits, then finds the first one's alert (READ COMMITTED) and
+bumps it. The lock matters beyond correctness: a rejected INSERT would put the alert text in the database server's
+log (it logs the failing statement). The partial unique index stays as the guarantee; if it ever fires, only the
+savepoint rolls back and the alert is bumped. Requests run in autocommit (no ATOMIC_REQUESTS), so each write opens
+its own transaction. Reports without a key and log entries take no lock.
 
 Notifications are never sent in the request: a new or escalated alert gets `next_notify_at = now` and, after the
 commit, a Celery task delivers it (plane/liviere/alerts/delivery.py)."""
@@ -168,13 +170,15 @@ def report(ctx, data):
         if fields["level"] == LOG or fields["key"] is None:
             alert, result = _insert(ctx, fields), CREATED
         else:
+            # Keyed reports of a project one at a time (see the module docstring); the row exists while enabled
+            list(AlertSettings.objects.select_for_update().filter(project_id=ctx.project.id))
             alert = _holding(ctx, fields["key"])
             if alert is None:
                 try:
                     with transaction.atomic():
                         alert, result = _insert(ctx, fields), CREATED
                 except IntegrityError:
-                    # A parallel report of the same key committed first (the error names the key: not logged)
+                    # Safety net only (the settings lock prevents it); the error names the key: not logged
                     alert = _holding(ctx, fields["key"])
                     if alert is None:
                         raise AlertConflict()
