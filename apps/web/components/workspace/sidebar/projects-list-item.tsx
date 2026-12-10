@@ -55,6 +55,7 @@ import { HIGHLIGHT_CLASS, highlightIssueOnDrop } from "../../issues/issue-layout
 import { ProjectNavigation } from "./project-navigation";
 import { useNavigationItems } from "@/components/navigation/use-navigation-items";
 import { useLiviereNavigationItems } from "@/liviere/navigation"; // Liviere/plane fork
+import { ProjectAlertMark } from "@/liviere/alerts/project-alert-mark"; // Liviere/plane fork
 
 type Props = {
   projectId: string;
@@ -368,6 +369,8 @@ export const SidebarProjectsListItem = observer(function SidebarProjectsListItem
               >
                 <Logo logo={project.logo_props} size={16} />
                 <ListItemLabel>{project.name}</ListItemLabel>
+                {/* Liviere/plane fork */}
+                <ProjectAlertMark workspaceSlug={workspaceSlug.toString()} projectId={project.id} />
               </ListItemLink>
               <div className="flex items-center gap-1">
                 <div

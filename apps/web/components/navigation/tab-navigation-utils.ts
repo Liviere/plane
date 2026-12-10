@@ -75,6 +75,7 @@ export const getTabUrl = (workspaceSlug: string, projectId: string, tabKey: stri
     overview: `${baseUrl}/overview`,
     epics: `${baseUrl}/epics`,
     liviere_activity: `${baseUrl}/activity`, // Liviere/plane fork
+    liviere_alerts: `${baseUrl}/alerts`, // Liviere/plane fork
   };
   return tabUrlMap[tabKey] || `${baseUrl}/issues`; // fallback to issues
 };

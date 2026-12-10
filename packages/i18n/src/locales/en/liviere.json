@@ -540,6 +540,133 @@
         "focus_lines": "Show only for the pointed decision",
         "close": "Close"
       }
+    },
+    "alerts": {
+      "title": "Alerts",
+      "retry": "Try again",
+      "levels": {
+        "log": "Log",
+        "info": "Info",
+        "warning": "Warning",
+        "critical": "Critical"
+      },
+      "status": {
+        "open": "Open",
+        "acknowledged": "Acknowledged",
+        "resolved": "Resolved",
+        "closed": "Closed"
+      },
+      "errors": {
+        "alerts_disabled": "Alerts are not turned on in this project.",
+        "invalid_email": "This is not a valid e-mail address.",
+        "too_many_recipients": "Too many addresses (at most 20).",
+        "out_of_range": "Enter a number of minutes between 5 and 1440.",
+        "unknown_field": "The server did not accept this change.",
+        "session_required": "Alerts are acknowledged by a person in the browser.",
+        "conflict": "The alert changed at the same time. Try again.",
+        "invalid_filter": "The server did not accept this filter.",
+        "generic": "Something went wrong. Try again."
+      },
+      "unavailable": {
+        "no_access": {
+          "title": "No access",
+          "description": "Alerts are open to project admins and members."
+        },
+        "disabled": {
+          "title": "Alerts are not turned on",
+          "description": "A project admin turns them on in project settings, under Features."
+        },
+        "error": {
+          "title": "Alerts did not load",
+          "description": "Check the connection and try again."
+        },
+        "open_settings": "Open the settings"
+      },
+      "settings": {
+        "title": "Alerts",
+        "description": "Messages from scripts and agents that need a person: logs, info, warnings and critical alerts.",
+        "load_error": "The settings did not load.",
+        "save_error": "The change was not saved.",
+        "toggle_title": "Turn on alerts",
+        "toggle_description": "Adds Alerts to the project menu and lets scripts and agents report them with an API key.",
+        "emails_title": "E-mail addresses",
+        "emails_description": "Warnings and critical alerts are also sent here (at most {max} addresses). An alert may pick some of them, never another address.",
+        "emails_empty": "No addresses yet: alerts arrive only as push notifications.",
+        "email_label": "New address",
+        "add_email": "Add",
+        "remove_email": "Remove {address}",
+        "email_problems": {
+          "required": "Enter an address.",
+          "invalid": "This is not a valid e-mail address.",
+          "too_long": "This address is too long.",
+          "duplicate": "This address is already on the list.",
+          "too_many": "At most {max} addresses."
+        },
+        "emails_privacy": "E-mail leaves Plane, so alerts must not contain passwords, keys or client data.",
+        "repeat_title": "Repeat critical alerts every … minutes",
+        "repeat_description": "Push and e-mail repeat until someone acknowledges or resolves the alert ({min}–{max} minutes).",
+        "open_page": "Open the alerts"
+      },
+      "profile": {
+        "title": "Alerts",
+        "description": "Push notifications about info, warnings and critical alerts, separately for each project.",
+        "unavailable": "Push notifications are not configured on this server.",
+        "empty": "None of your projects has alerts turned on.",
+        "browser_off": "Push notifications are off in this browser, so alerts will not arrive here. Turn them on above.",
+        "workspace": "Projects in {workspace}",
+        "switch": "Alerts of {project}",
+        "save_error": "The change was not saved."
+      },
+      "filters": {
+        "state_label": "State",
+        "state": {
+          "open": "Open",
+          "closed": "Closed",
+          "all": "All"
+        },
+        "levels_label": "Levels"
+      },
+      "list": {
+        "load_error": "The alerts did not load.",
+        "load_more": "Show more",
+        "loading_more": "Loading…",
+        "empty": "No alerts",
+        "empty_open": "Nothing needs attention"
+      },
+      "card": {
+        "source": "from {source}",
+        "occurrences": "{count, plural, one {# time} other {# times}}, last at {time}",
+        "first_seen": "first at {time}",
+        "acknowledged": "Acknowledged by {name}, {time}",
+        "resolved": "Resolved by {name}, {time}",
+        "closed": "Log entry",
+        "notified": "{count, plural, one {# notification} other {# notifications}}",
+        "next_repeat": "next at {time}",
+        "show_more": "Show details",
+        "show_less": "Hide details",
+        "body_empty": "No details.",
+        "recipients": "E-mail (by the current settings)",
+        "recipients_all": "every address of the project",
+        "recipients_none": "no e-mail",
+        "someone": "someone"
+      },
+      "actions": {
+        "acknowledge": "Acknowledge",
+        "resolve": "Resolved"
+      },
+      "done": {
+        "acknowledge": "Alert acknowledged",
+        "resolve": "Alert resolved"
+      },
+      "linked": {
+        "label": "Alert from the link",
+        "close": "Close",
+        "not_found": "This alert does not exist or was removed."
+      },
+      "mark": {
+        "critical": "{count, plural, one {Open critical alert} other {# open critical alerts}}",
+        "warning": "{count, plural, one {Open warning} other {# open warnings}}"
+      }
     }
   }
 }

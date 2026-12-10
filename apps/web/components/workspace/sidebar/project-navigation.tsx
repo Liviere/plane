@@ -28,8 +28,7 @@ import { useAppTheme } from "@/hooks/store/use-app-theme";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
-import { getNumberCount } from "@plane/utils"; // Liviere/plane fork
-import { CountChip } from "@/components/common/count-chip"; // Liviere/plane fork
+import { LiviereNavigationCount } from "@/liviere/navigation-count"; // Liviere/plane fork
 
 export type TNavigationItem = {
   name: string;
@@ -41,6 +40,7 @@ export type TNavigationItem = {
   i18n_key: string;
   key: string;
   count?: number; // Liviere/plane fork: a counter next to the item (missing day summaries of "Activity")
+  countVariant?: "info" | "warning" | "danger"; // Liviere/plane fork: colour of the counter (alerts)
 };
 
 type TProjectItemsProps = {
@@ -202,7 +202,7 @@ export const ProjectNavigation = observer(function ProjectNavigation(props: TPro
             >
               <item.icon className={`size-4 flex-shrink-0 ${item.name === "Intake" ? "stroke-1" : "stroke-[1.5]"}`} />
               <ListItemLabel>{t(item.i18n_key)}</ListItemLabel>
-              {!!item.count && <CountChip count={getNumberCount(item.count)} className="ml-auto" />}
+              {!!item.count && <LiviereNavigationCount count={item.count} variant={item.countVariant} />}
             </ListItemLink>
           </ListItem>
         );

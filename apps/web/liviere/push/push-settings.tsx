@@ -18,6 +18,7 @@ import { useTranslation } from "@plane/i18n";
 import { SettingsControlItem } from "@/components/settings/control-item";
 import { ProfileSettingsHeading } from "@/components/settings/profile/heading";
 import { useUser } from "@/hooks/store/user";
+import { LiviereAlertPushSettings } from "../alerts/alert-push-settings";
 import { pushService } from "./push.service";
 import {
   currentSubscription,
@@ -209,6 +210,8 @@ export const LivierePushSettings = observer(function LivierePushSettings() {
             ))}
           </>
         )}
+        {/* Push about alerts, per project (liviere/alerts) */}
+        <LiviereAlertPushSettings browser={browser} available={settings.available} />
       </div>
     </div>
   );

@@ -540,6 +540,133 @@
         "focus_lines": "Pokaż tylko dla wskazanej",
         "close": "Zamknij"
       }
+    },
+    "alerts": {
+      "title": "Alerty",
+      "retry": "Spróbuj ponownie",
+      "levels": {
+        "log": "Log",
+        "info": "Info",
+        "warning": "Ostrzeżenie",
+        "critical": "Krytyczny"
+      },
+      "status": {
+        "open": "Otwarty",
+        "acknowledged": "Potwierdzony",
+        "resolved": "Rozwiązany",
+        "closed": "Zamknięty"
+      },
+      "errors": {
+        "alerts_disabled": "Alerty nie są włączone w tym projekcie.",
+        "invalid_email": "To nie jest poprawny adres e-mail.",
+        "too_many_recipients": "Za dużo adresów (najwyżej 20).",
+        "out_of_range": "Podaj liczbę minut od 5 do 1440.",
+        "unknown_field": "Serwer nie przyjął tej zmiany.",
+        "session_required": "Alert potwierdza człowiek w przeglądarce.",
+        "conflict": "Alert zmienił się w tym samym czasie. Spróbuj ponownie.",
+        "invalid_filter": "Serwer nie przyjął tego filtra.",
+        "generic": "Coś poszło nie tak. Spróbuj ponownie."
+      },
+      "unavailable": {
+        "no_access": {
+          "title": "Brak dostępu",
+          "description": "Alerty widzą administratorzy i członkowie projektu."
+        },
+        "disabled": {
+          "title": "Alerty nie są włączone",
+          "description": "Administrator projektu włącza je w ustawieniach projektu, w sekcji Funkcje."
+        },
+        "error": {
+          "title": "Nie udało się wczytać alertów",
+          "description": "Sprawdź połączenie i spróbuj ponownie."
+        },
+        "open_settings": "Otwórz ustawienia"
+      },
+      "settings": {
+        "title": "Alerty",
+        "description": "Komunikaty skryptów i agentów, które wymagają człowieka: logi, informacje, ostrzeżenia i alerty krytyczne.",
+        "load_error": "Nie udało się wczytać ustawień.",
+        "save_error": "Nie udało się zapisać zmiany.",
+        "toggle_title": "Włącz alerty",
+        "toggle_description": "Dodaje „Alerty” do menu projektu i pozwala skryptom i agentom zgłaszać je kluczem API.",
+        "emails_title": "Adresy e-mail",
+        "emails_description": "Tu idą też ostrzeżenia i alerty krytyczne (najwyżej {max} adresów). Alert może wybrać część z nich, nigdy inny adres.",
+        "emails_empty": "Brak adresów: alerty przychodzą tylko jako powiadomienia push.",
+        "email_label": "Nowy adres",
+        "add_email": "Dodaj",
+        "remove_email": "Usuń {address}",
+        "email_problems": {
+          "required": "Wpisz adres.",
+          "invalid": "To nie jest poprawny adres e-mail.",
+          "too_long": "Ten adres jest za długi.",
+          "duplicate": "Ten adres już jest na liście.",
+          "too_many": "Najwyżej {max} adresów."
+        },
+        "emails_privacy": "E-mail wychodzi poza Plane, więc alert nie może zawierać haseł, kluczy ani danych klientów.",
+        "repeat_title": "Powtarzaj krytyczne co … min",
+        "repeat_description": "Push i e-mail powtarzają się, dopóki ktoś nie potwierdzi albo nie rozwiąże alertu ({min}–{max} min).",
+        "open_page": "Otwórz alerty"
+      },
+      "profile": {
+        "title": "Alerty",
+        "description": "Powiadomienia push o informacjach, ostrzeżeniach i alertach krytycznych, osobno dla każdego projektu.",
+        "unavailable": "Powiadomienia push nie są skonfigurowane na tym serwerze.",
+        "empty": "Żaden z Twoich projektów nie ma włączonych alertów.",
+        "browser_off": "Powiadomienia push są wyłączone w tej przeglądarce, więc alerty tu nie przyjdą. Włącz je wyżej.",
+        "workspace": "Projekty w {workspace}",
+        "switch": "Alerty projektu {project}",
+        "save_error": "Nie udało się zapisać zmiany."
+      },
+      "filters": {
+        "state_label": "Stan",
+        "state": {
+          "open": "Otwarte",
+          "closed": "Zamknięte",
+          "all": "Wszystkie"
+        },
+        "levels_label": "Poziomy"
+      },
+      "list": {
+        "load_error": "Nie udało się wczytać alertów.",
+        "load_more": "Pokaż więcej",
+        "loading_more": "Wczytuję…",
+        "empty": "Brak alertów",
+        "empty_open": "Nic nie wymaga uwagi"
+      },
+      "card": {
+        "source": "źródło: {source}",
+        "occurrences": "{count, plural, one {# raz} few {# razy} many {# razy} other {# razy}}, ostatnio {time}",
+        "first_seen": "pierwszy raz {time}",
+        "acknowledged": "Potwierdzone przez: {name}, {time}",
+        "resolved": "Rozwiązane przez: {name}, {time}",
+        "closed": "Wpis w logu",
+        "notified": "{count, plural, one {# powiadomienie} few {# powiadomienia} many {# powiadomień} other {# powiadomienia}}",
+        "next_repeat": "następne {time}",
+        "show_more": "Pokaż szczegóły",
+        "show_less": "Ukryj szczegóły",
+        "body_empty": "Brak treści.",
+        "recipients": "E-mail (według obecnych ustawień)",
+        "recipients_all": "wszystkie adresy projektu",
+        "recipients_none": "bez e-maila",
+        "someone": "ktoś"
+      },
+      "actions": {
+        "acknowledge": "Potwierdź",
+        "resolve": "Rozwiązane"
+      },
+      "done": {
+        "acknowledge": "Alert potwierdzony",
+        "resolve": "Alert rozwiązany"
+      },
+      "linked": {
+        "label": "Alert z linku",
+        "close": "Zamknij",
+        "not_found": "Ten alert nie istnieje albo został usunięty."
+      },
+      "mark": {
+        "critical": "{count, plural, one {Otwarty alert krytyczny} few {# otwarte alerty krytyczne} many {# otwartych alertów krytycznych} other {# otwartego alertu krytycznego}}",
+        "warning": "{count, plural, one {Otwarte ostrzeżenie} few {# otwarte ostrzeżenia} many {# otwartych ostrzeżeń} other {# otwartego ostrzeżenia}}"
+      }
     }
   }
 }

@@ -32,6 +32,13 @@ export const extendedRoutes: RouteConfigEntry[] = [
               "./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/decisions/page.tsx"
             ),
           ]),
+          // Alerts (liviere/alerts)
+          layout("./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/alerts/layout.tsx", [
+            route(
+              ":workspaceSlug/projects/:projectId/alerts",
+              "./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/alerts/page.tsx"
+            ),
+          ]),
         ]),
       ]),
       layout("./(all)/[workspaceSlug]/(settings)/layout.tsx", [
@@ -44,6 +51,10 @@ export const extendedRoutes: RouteConfigEntry[] = [
             route(
               ":workspaceSlug/settings/projects/:projectId/features/decisions",
               "./(all)/[workspaceSlug]/(settings)/settings/projects/[projectId]/features/decisions/page.tsx"
+            ),
+            route(
+              ":workspaceSlug/settings/projects/:projectId/features/alerts",
+              "./(all)/[workspaceSlug]/(settings)/settings/projects/[projectId]/features/alerts/page.tsx"
             ),
           ]),
         ]),
