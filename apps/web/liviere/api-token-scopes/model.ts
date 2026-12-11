@@ -53,6 +53,13 @@ export function changeWorkspace(draft: TScopeDraft, workspaceSlug: string): TSco
   return { ...draft, workspaceSlug, projectIds: [] };
 }
 
+/** Ticking a project shown for `workspaceSlug` (the picker's workspace, maybe not yet in the draft): one step, so the
+ * draft never ends up with projects but no workspace. A project of another workspace starts the list anew. */
+export function pickProject(draft: TScopeDraft, projectId: string, workspaceSlug: string): TScopeDraft {
+  if (workspaceSlug !== draft.workspaceSlug) return { ...draft, workspaceSlug, projectIds: [projectId] };
+  return toggleProject(draft, projectId);
+}
+
 export function toggleProject(draft: TScopeDraft, projectId: string): TScopeDraft {
   const projectIds = draft.projectIds.includes(projectId)
     ? draft.projectIds.filter((id) => id !== projectId)

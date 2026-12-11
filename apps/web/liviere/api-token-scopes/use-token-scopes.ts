@@ -10,7 +10,7 @@
 import { useState } from "react";
 import useSWR, { mutate } from "swr";
 import { apiTokenScopesService } from "./api-token-scopes.service";
-import { changeScope, changeWorkspace, defaultDraft, draftError, scopePayload, toggleProject } from "./model";
+import { changeScope, changeWorkspace, defaultDraft, draftError, pickProject, scopePayload } from "./model";
 import type { TScopeDraft, TTokenScope } from "./types";
 
 export const API_TOKEN_SCOPES_KEY = "LIVIERE_API_TOKEN_SCOPES";
@@ -41,7 +41,8 @@ export function useTokenScopeDraft() {
     error,
     setScope: (scope: TTokenScope) => update(changeScope(draft, scope)),
     setWorkspace: (slug: string) => update(changeWorkspace(draft, slug)),
-    toggleProject: (projectId: string) => update(toggleProject(draft, projectId)),
+    /** `workspaceSlug`: the workspace whose projects are shown (the first one until another is chosen). */
+    pickProject: (projectId: string, workspaceSlug: string) => update(pickProject(draft, projectId, workspaceSlug)),
     /** True when the draft may be sent; otherwise shows its error. */
     validate: () => {
       const problem = draftError(draft);

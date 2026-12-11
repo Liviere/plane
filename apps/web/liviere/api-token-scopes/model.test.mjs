@@ -9,6 +9,7 @@ import {
   defaultDraft,
   draftError,
   errorKey,
+  pickProject,
   projectsOf,
   scopePayload,
   scopeSummary,
@@ -53,6 +54,22 @@ describe("the draft", () => {
     const draft = { scope: "alerts", workspaceSlug: "demo", projectIds: [] };
     assert.deepEqual(toggleProject(draft, "p1").projectIds, ["p1"]);
     assert.deepEqual(toggleProject(toggleProject(draft, "p1"), "p1").projectIds, []);
+  });
+
+  test("the first tick from a fresh draft sets the workspace shown, so the key can be sent", () => {
+    // The dialog starts before the projects are loaded: no workspace in the draft yet
+    let draft = changeScope(defaultDraft(), "alerts");
+    draft = pickProject(draft, "p1", "demo");
+    assert.deepEqual(draft, { scope: "alerts", workspaceSlug: "demo", projectIds: ["p1"] });
+    assert.equal(draftError(draft), null);
+    assert.deepEqual(scopePayload(draft), { scope: "alerts", workspace_slug: "demo", project_ids: ["p1"] });
+  });
+
+  test("picking in the same workspace toggles, in another one starts anew", () => {
+    const draft = { scope: "read_only", workspaceSlug: "demo", projectIds: ["p1"] };
+    assert.deepEqual(pickProject(draft, "p3", "demo").projectIds, ["p1", "p3"]);
+    assert.deepEqual(pickProject(draft, "p1", "demo").projectIds, []);
+    assert.deepEqual(pickProject(draft, "p2", "ops"), { scope: "read_only", workspaceSlug: "ops", projectIds: ["p2"] });
   });
 
   test("projects of the chosen workspace, the first one by default", () => {

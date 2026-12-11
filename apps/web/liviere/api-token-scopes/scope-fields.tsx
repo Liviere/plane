@@ -96,8 +96,7 @@ export function TokenScopeFields({ state }: Props) {
                 stretch="auto"
                 checked={draft.projectIds.includes(project.id)}
                 onCheckedChange={() => {
-                  if (workspaceSlug && workspaceSlug !== draft.workspaceSlug) state.setWorkspace(workspaceSlug);
-                  state.toggleProject(project.id);
+                  if (workspaceSlug) state.pickProject(project.id, workspaceSlug);
                 }}
               />
             ))}
