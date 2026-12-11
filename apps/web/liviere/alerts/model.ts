@@ -5,16 +5,18 @@
  */
 
 // Liviere/plane fork: the logic of the alerts pages without React: level colours, the menu badge, the checks of
-// the settings form, which buttons a card has, the list query and the texts built from an alert.
+// the settings form, the flows, which buttons a card has, the list query and the texts built from an alert.
 // Only type imports, so `node --test` runs it as it is (model.test.mjs).
 
 import type {
   TAlert,
   TAlertCounts,
   TAlertError,
+  TAlertFlow,
   TAlertLevel,
   TAlertPushProject,
   TAlertSettings,
+  TFlowLevel,
   TNotifyingLevel,
 } from "./types";
 
@@ -35,18 +37,20 @@ const ALERT_LEVEL_ORDER: readonly TAlertLevel[] = ["log", "info", "warning", "cr
 // Highest first: the badge takes the colour of the most serious open alert
 const BADGE_ORDER: readonly TNotifyingLevel[] = ["critical", "warning", "info"];
 
-/** Open alerts that notify (info, warning, critical) of one project. */
+/** Open alerts of one project, of every level (a log is open only when its flow asks for an acknowledgement). */
 export const openTotal = (counts: TAlertCounts | undefined): number =>
-  counts ? (counts.info ?? 0) + (counts.warning ?? 0) + (counts.critical ?? 0) : 0;
+  counts ? (counts.log ?? 0) + (counts.info ?? 0) + (counts.warning ?? 0) + (counts.critical ?? 0) : 0;
 
-// Colours of the notifying levels (a log never counts)
+// Colours of the notifying levels; with only logs open the badge keeps the brand colour (the sidebar hook takes no
+// grey, and upstream files stay unchanged)
 const NOTIFYING_BADGE: Record<TNotifyingLevel, Exclude<TAlertBadgeVariant, "grey">> = {
   info: "info",
   warning: "warning",
   critical: "danger",
 };
 
-/** Colour of the menu badge: the highest level with an open alert; undefined when nothing is open. */
+/** Colour of the menu badge: the highest pushing level with an open alert; undefined when none (only logs, or
+ * nothing open). */
 export const countVariant = (counts: TAlertCounts | undefined): Exclude<TAlertBadgeVariant, "grey"> | undefined => {
   const level = counts ? BADGE_ORDER.find((name) => (counts[name] ?? 0) > 0) : undefined;
   return level ? NOTIFYING_BADGE[level] : undefined;
@@ -106,6 +110,7 @@ export const ERROR_CODES_WITH_TEXT = [
   "session_required",
   "conflict",
   "invalid_filter",
+  "invalid_flow",
 ] as const;
 
 /** The i18n key of an API error, or null when the server text (or a generic one) has to do. */
@@ -130,21 +135,59 @@ export function groupPushProjects(projects: readonly TAlertPushProject[]): TPush
   return [...groups.values()];
 }
 
+// Flows -------------------------------------------------------------------------------------------------------
+
+/** The flow a project starts with for each level it chooses (the API defaults); marked as recommended. */
+export const DEFAULT_FLOWS: Record<TFlowLevel, TAlertFlow> = { info: "acknowledge", log: "none" };
+
+// The same as ALERT_FLOWS of types.ts (this file imports only types, see the top)
+const FLOWS: readonly TAlertFlow[] = ["none", "acknowledge", "full"];
+
+/** Whether a value of the settings form is a flow (radio values arrive as strings). */
+export const isAlertFlow = (value: unknown): value is TAlertFlow =>
+  typeof value === "string" && (FLOWS as readonly string[]).includes(value);
+
+/** The flow of an alert; an answer without one (an older server) gets the behaviour from before flows. */
+export const alertFlow = (alert: Pick<TAlert, "level" | "flow">): TAlertFlow =>
+  alert.flow ?? (alert.level === "log" ? "none" : "full");
+
 // Card actions -------------------------------------------------------------------------------------------------
 
 export const CARD_ACTIONS = ["acknowledge", "resolve"] as const;
 export type TAlertAction = (typeof CARD_ACTIONS)[number];
 
 /**
- * Buttons of a card: "Acknowledge" on an open alert that notifies, "Resolved" on an open or acknowledged one
- * (an acknowledged alert keeps collecting reports of the same problem until it is resolved). A log has none.
+ * Buttons of a card by the alert's flow: "full" – "Acknowledge" on an open alert, "Resolved" on an open or
+ * acknowledged one (an acknowledged alert keeps collecting reports of the same problem until it is resolved);
+ * "acknowledge" – "Acknowledge" on an open alert, which closes it; "none" – no buttons (closed from the start).
  */
-export function cardActions(alert: Pick<TAlert, "level" | "status">): TAlertAction[] {
-  if (alert.level === "log") return [];
+export function cardActions(alert: Pick<TAlert, "level" | "status" | "flow">): TAlertAction[] {
+  const flow = alertFlow(alert);
+  if (flow === "none") return [];
+  if (flow === "acknowledge") return alert.status === "open" ? ["acknowledge"] : [];
   const actions: TAlertAction[] = [];
   if (alert.status === "open") actions.push("acknowledge");
   if (alert.status === "open" || alert.status === "acknowledged") actions.push("resolve");
   return actions;
+}
+
+export type TStateLine =
+  | { key: "liviere.alerts.status.open" }
+  | { key: "liviere.alerts.card.acknowledged" | "liviere.alerts.card.resolved"; who: "acknowledged" | "resolved" }
+  | { key: "liviere.alerts.card.closed" | "liviere.alerts.card.closed_at_once" };
+
+/**
+ * The state line of a card: open; acknowledged or resolved by somebody; a closed alert as acknowledged when a person
+ * closed it (the "acknowledge" flow), otherwise "Log entry" for a log and "Closed at once" for an info.
+ */
+export function cardStateLine(alert: Pick<TAlert, "level" | "status" | "acknowledged_at">): TStateLine {
+  if (alert.status === "acknowledged") return { key: "liviere.alerts.card.acknowledged", who: "acknowledged" };
+  if (alert.status === "resolved") return { key: "liviere.alerts.card.resolved", who: "resolved" };
+  if (alert.status === "closed") {
+    if (alert.acknowledged_at) return { key: "liviere.alerts.card.acknowledged", who: "acknowledged" };
+    return { key: alert.level === "log" ? "liviere.alerts.card.closed" : "liviere.alerts.card.closed_at_once" };
+  }
+  return { key: "liviere.alerts.status.open" };
 }
 
 // Filters and the list query -----------------------------------------------------------------------------------

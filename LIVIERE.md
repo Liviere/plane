@@ -1026,13 +1026,16 @@ the same keys and that every key the code names exists).
 
 **Access.** Project settings → Features → _Alerts_ (project admins): the switch, the e-mail addresses (checked in the
 browser with the API limits: valid, distinct, at most 20; API errors shown by `code`) with a note that e-mail leaves
-Plane, and "repeat critical alerts every … min" (5–1440, saved when the field loses focus). The page lets in project
+Plane, the flows of info and log (three choices each, the default marked as recommended, a note that warning and
+critical always need an acknowledgement and a resolution and that a change applies to new reports), and "repeat
+critical alerts every … min" (5–1440, saved when the field loses focus). The page lets in project
 admins and members; guests get _No access_ without a request, a project with alerts off (also when they are turned
 off meanwhile: 404 `alerts_disabled`) _not turned on_.
 
-**Menu.** _Alerts_ shows for the projects of `enabled-projects/`, with the count of open info, warning and critical
-alerts (`open_counts`, one request for the workspace). In the sidebar the counter takes the colour of the most serious
-open level (red, yellow, blue); the tabs only take text: "Alerts (3)". A push notification about an alert
+**Menu.** _Alerts_ shows for the projects of `enabled-projects/`, with the count of open alerts of every level
+(`open_counts`, one request for the workspace; a log is open only in a log flow other than `none`). In the sidebar the
+counter takes the colour of the most serious open level (red, yellow, blue; with only logs open, the brand colour,
+because the hook of the counter takes no grey); the tabs only take text: "Alerts (3)". A push notification about an alert
 (`liviere:alerts`, one listener per tab), the focus and every 60 s while the tab is visible refresh it. The project
 row of the sidebar shows a "!" after the name while the project has an open (unacknowledged) critical alert (red) or,
 without one, an open warning (yellow); info and log give none (`projectMarkVariant`). It reads the same
@@ -1045,11 +1048,12 @@ URL: `?state=open|closed|all` (default open = `status=open,acknowledged`, closed
 duplicates a shifted offset brings. Empty: "Nothing needs attention" for the default filter, "No alerts" otherwise.
 
 **Card.** Level as a coloured `Badge` and word, title, source, "3 times, last at 10:20", first seen, state with who
-and when, for a critical alert the notifications sent and the next repeat. Times are in the project's time zone (the
+and when, for a critical alert the notifications sent and the next repeat. A closed alert reads "Acknowledged by X, 10:20" when
+a person closed it (the `acknowledge` flow), "Log entry" for a log and "Closed at once" for an info closed at once. Times are in the project's time zone (the
 date is added when not today). Unfolded: the body as plain text with its lines (never HTML) and the e-mail recipients
-_by the current settings_ (the API keeps no record of the addresses reached). Buttons: _Acknowledge_ on open info,
-warning and critical alerts, _Resolved_ on open and acknowledged ones, none on a log; no confirmation (nothing is
-deleted). After an action the card, the list and the menu counter reload without reloading the page; errors show a
+_by the current settings_ (the API keeps no record of the addresses reached). Buttons by the alert's flow: `full` –
+_Acknowledge_ on an open alert, _Resolved_ on an open or acknowledged one; `acknowledge` – _Acknowledge_ on an open
+alert only (it closes it); `none` – none. No confirmation (nothing is deleted). After an action the card, the list and the menu counter reload without reloading the page; errors show a
 text by `code` or the server text.
 
 **Link.** `?alert=<id>` (push and e-mail) unfolds, highlights (4 s) and scrolls to the alert; when the list does not

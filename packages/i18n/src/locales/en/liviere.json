@@ -565,7 +565,8 @@
         "session_required": "Alerts are acknowledged by a person in the browser.",
         "conflict": "The alert changed at the same time. Try again.",
         "invalid_filter": "The server did not accept this filter.",
-        "generic": "Something went wrong. Try again."
+        "generic": "Something went wrong. Try again.",
+        "invalid_flow": "Choose one of the listed options."
       },
       "unavailable": {
         "no_access": {
@@ -603,6 +604,19 @@
           "too_many": "At most {max} addresses."
         },
         "emails_privacy": "E-mail leaves Plane, so alerts must not contain passwords, keys or client data.",
+        "flows": {
+          "title": "Acknowledgement and resolution",
+          "description": "Warnings and critical alerts always need an acknowledgement and a resolution. A change applies to new reports; alerts already open end as before.",
+          "info_label": "Info (blue)",
+          "log_label": "Log (grey)",
+          "none": "Closed at once",
+          "acknowledge": "Needs an acknowledgement",
+          "full": "Needs an acknowledgement and a resolution",
+          "none_hint": "No buttons; an info still sends a push notification.",
+          "acknowledge_hint": "“Acknowledge” closes the alert.",
+          "full_hint": "“Acknowledge”, then “Resolved”.",
+          "recommended": "{label} (recommended)"
+        },
         "repeat_title": "Repeat critical alerts every … minutes",
         "repeat_description": "Push and e-mail repeat until someone acknowledges or resolves the alert ({min}–{max} minutes).",
         "open_page": "Open the alerts"
@@ -640,6 +654,7 @@
         "acknowledged": "Acknowledged by {name}, {time}",
         "resolved": "Resolved by {name}, {time}",
         "closed": "Log entry",
+        "closed_at_once": "Closed at once",
         "notified": "{count, plural, one {# notification} other {# notifications}}",
         "next_repeat": "next at {time}",
         "show_more": "Show details",
