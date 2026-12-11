@@ -497,3 +497,45 @@ class AlertPushOptOut(models.Model):
     class Meta:
         db_table = "liviere_alert_push_opt_outs"
         constraints = [models.UniqueConstraint(fields=["user", "project"], name="liviere_alert_push_opt_out")]
+
+
+# API key scopes (plane/liviere/api_scopes): what an API key may do beyond its account's roles. A key without a row
+# here is a full key, exactly as upstream.
+
+
+class ApiTokenScope(models.Model):
+    """The scope of one API key (`read_only` or `alerts`) and, when `pinned`, the only projects it may reach.
+
+    The row lives and dies with the key only: it is the key's primary key with CASCADE (a hard delete of the key; a
+    soft-deleted key no longer authenticates anyway). The workspace and the projects are plain UUIDs, not foreign
+    keys, on purpose: deleting a project or a workspace must never delete this row, because a key without a row is a
+    full key. A project that no longer exists stays in the list and leads nowhere; an empty list means "nothing"."""
+
+    READ_ONLY = "read_only"
+    ALERTS = "alerts"
+    SCOPES = (READ_ONLY, ALERTS)
+
+    api_token = models.OneToOneField("db.APIToken", on_delete=models.CASCADE, primary_key=True, related_name="+")
+    scope = models.CharField(max_length=20)
+    pinned = models.BooleanField(default=False)
+    workspace_id = models.UUIDField(null=True)
+    # UUID strings of the pinned projects (all in `workspace_id`)
+    project_ids = models.JSONField(default=list)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "liviere_api_token_scopes"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(scope__in=["read_only", "alerts"]), name="liviere_api_token_scope_known"
+            ),
+            # The alerts scope is always pinned to projects
+            models.CheckConstraint(
+                condition=~models.Q(scope="alerts") | models.Q(pinned=True),
+                name="liviere_api_token_scope_alerts_pinned",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(pinned=False) | models.Q(workspace_id__isnull=False),
+                name="liviere_api_token_scope_pinned_workspace",
+            ),
+        ]

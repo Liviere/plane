@@ -43,6 +43,7 @@ from plane.utils.exception_logger import log_exception
 from .base import BaseAPIView
 from plane.utils.host import base_host
 from plane.utils.order_queryset import PROJECT_ORDER_BY_ALLOWLIST, sanitize_order_by
+from plane.liviere.api_scopes.enforce import pinned_projects_q  # Liviere/plane fork: API key scopes
 from plane.api.serializers import (
     ProjectSerializer,
     ProjectLiteSerializer,
@@ -97,6 +98,8 @@ class ProjectListCreateAPIEndpoint(BaseAPIView):
                 )
                 | Q(network=2)
             )
+            # Liviere/plane fork: an API key pinned to projects lists only them (plane/liviere/api_scopes)
+            .filter(pinned_projects_q(self.request))
             .select_related("project_lead")
             .annotate(
                 is_member=Exists(

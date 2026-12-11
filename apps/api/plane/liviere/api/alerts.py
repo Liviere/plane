@@ -4,7 +4,8 @@
 
 # Alerts for the public API (/api/v1, X-Api-Key). See plane/liviere/alerts and LIVIERE.md ("Alerts"). Project
 # admins and members report, read and resolve. The settings are read-only here (an API key must not add e-mail
-# addresses) and acknowledging is refused (403): only a person in the browser acknowledges.
+# addresses) and acknowledging is refused (403): only a person in the browser acknowledges. A key with the `alerts`
+# scope may report, list, read, count and resolve (`liviere_token_scopes`), nothing else (plane/liviere/api_scopes).
 
 # Third party imports
 from rest_framework import status
@@ -26,6 +27,8 @@ class AlertSettingsAPIEndpoint(AlertHandlers, BaseAPIView):
 
 class AlertsAPIEndpoint(AlertHandlers, BaseAPIView):
     alert_channel = "api"
+    # What an API key with the alerts scope may do here (plane/liviere/api_scopes)
+    liviere_token_scopes = {"alerts": {"GET", "POST"}}
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def get(self, request, slug, project_id):
@@ -38,6 +41,8 @@ class AlertsAPIEndpoint(AlertHandlers, BaseAPIView):
 
 class AlertCountsAPIEndpoint(AlertHandlers, BaseAPIView):
     alert_channel = "api"
+    # What an API key with the alerts scope may do here (plane/liviere/api_scopes)
+    liviere_token_scopes = {"alerts": {"GET"}}
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def get(self, request, slug, project_id):
@@ -46,6 +51,8 @@ class AlertCountsAPIEndpoint(AlertHandlers, BaseAPIView):
 
 class AlertResolveByKeyAPIEndpoint(AlertHandlers, BaseAPIView):
     alert_channel = "api"
+    # What an API key with the alerts scope may do here (plane/liviere/api_scopes)
+    liviere_token_scopes = {"alerts": {"POST"}}
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def post(self, request, slug, project_id):
@@ -54,6 +61,8 @@ class AlertResolveByKeyAPIEndpoint(AlertHandlers, BaseAPIView):
 
 class AlertDetailAPIEndpoint(AlertHandlers, BaseAPIView):
     alert_channel = "api"
+    # What an API key with the alerts scope may do here (plane/liviere/api_scopes)
+    liviere_token_scopes = {"alerts": {"GET"}}
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def get(self, request, slug, project_id, alert_id):
@@ -69,6 +78,8 @@ class AlertAcknowledgeAPIEndpoint(BaseAPIView):
 
 class AlertResolveAPIEndpoint(AlertHandlers, BaseAPIView):
     alert_channel = "api"
+    # What an API key with the alerts scope may do here (plane/liviere/api_scopes)
+    liviere_token_scopes = {"alerts": {"POST"}}
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def post(self, request, slug, project_id, alert_id):

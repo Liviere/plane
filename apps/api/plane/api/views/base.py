@@ -27,6 +27,7 @@ from plane.api.rate_limit import ApiKeyRateThrottle
 from plane.utils.exception_logger import log_exception
 from plane.utils.paginator import BasePaginator
 from plane.utils.core.mixins import ReadReplicaControlMixin
+from plane.liviere.api_scopes.enforce import enforce_token_scope  # Liviere/plane fork: API key scopes
 
 
 logger = logging.getLogger("plane.api")
@@ -60,6 +61,11 @@ class BaseAPIView(TimezoneMixin, GenericAPIView, ReadReplicaControlMixin, BasePa
         super().initial(request, *args, **kwargs)
         if request.method in ("POST", "PUT", "PATCH") and not isinstance(request.data, (dict, list)):
             raise ParseError(_NON_CONTAINER_BODY_ERROR)
+
+    def check_permissions(self, request):
+        # Liviere/plane fork: the scope of the API key first (plane/liviere/api_scopes), then the view's permissions
+        enforce_token_scope(self, request)
+        super().check_permissions(request)
 
     def filter_queryset(self, queryset):
         for backend in list(self.filter_backends):
@@ -172,6 +178,11 @@ class BaseViewSet(TimezoneMixin, ReadReplicaControlMixin, ModelViewSet, BasePagi
         super().initial(request, *args, **kwargs)
         if request.method in ("POST", "PUT", "PATCH") and not isinstance(request.data, (dict, list)):
             raise ParseError(_NON_CONTAINER_BODY_ERROR)
+
+    def check_permissions(self, request):
+        # Liviere/plane fork: the scope of the API key first (plane/liviere/api_scopes), then the view's permissions
+        enforce_token_scope(self, request)
+        super().check_permissions(request)
 
     def get_queryset(self):
         try:

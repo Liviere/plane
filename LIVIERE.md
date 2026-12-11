@@ -887,8 +887,8 @@ by their type only: alert text never reaches the logs, and the alert routes are 
 
 **`liviere/tools/plane-alert`** – the command-line client for scripts and agents (Python standard library only, the
 same configuration as `plane-log`: `~/.config/plane-mcp/env` or `$PLANE_LOG_ENV`, variables in the environment
-win). On a server, use the key of a technical account that is a member of only the projects it reports to (not a
-person's key):
+win). On a server, use a key with the `alerts` scope pinned to the projects it reports to (one key per service, see
+_API key scopes_), not a full key:
 
 ```sh
 plane-alert add -p DEMO --level critical --key backup --source backup-script "Backup failed"
@@ -989,3 +989,92 @@ text by `code` or the server text.
 **Link.** `?alert=<id>` (push and e-mail) unfolds, highlights (4 s) and scrolls to the alert; when the list does not
 show it (a later page, or the filter hides it), it is loaded by id and pinned above the list with _Close_, which drops
 the parameter. A missing alert gets a plain notice.
+
+## API key scopes (`/api/users/me/liviere/api-tokens/`)
+
+Upstream API keys can do everything their account can. A key may get a **scope** when it is created, and optionally a
+**pin** to projects, so that a service gets a key of its own that can only report alerts in one project. The scope
+cannot be changed or widened afterwards: to change it, create a new key and delete the old one.
+
+Code: `apps/api/plane/liviere/api_scopes/` (`rules.py` what each scope allows, `enforce.py` the check, `tokens.py`
+creating keys and reading scopes), `liviere/app/api_tokens.py` (session endpoints), `liviere/models.py`
+(`ApiTokenScope`), migration `0013` (table `liviere_api_token_scopes`). Hook points in official files: `check_permissions`
+of `BaseAPIView` and `BaseViewSet` in `plane/api/views/base.py` (the scope is checked after authentication and before
+the view's permissions), and the filter of the project list in `ProjectListCreateAPIEndpoint.get_queryset`
+(`plane/api/views/project.py`). Tests: `plane/tests/contract/api/test_token_scopes.py` (a walk over every route of
+`plane.api.urls` with a key of each scope), `plane/tests/contract/app/test_api_token_scopes_app.py`.
+
+**Scopes.** A key without a row in `liviere_api_token_scopes` is a **full** key and works exactly as upstream; all keys
+created before `.9` are full. A key with a row is **denied by default**: every route that is not explicitly allowed
+for its scope answers 403. A scope never adds rights: the account's roles still apply (a guest's `alerts` key still
+gets the usual 403 from the view).
+
+| Scope       | Allowed                                                                                                                         | Pin            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| (none)      | everything the account may do (upstream)                                                                                        | –              |
+| `read_only` | `GET` and `HEAD` on every route of `/api/v1/`; any other method (also `OPTIONS` and the `POST` of the content search) is denied | optional       |
+| `alerts`    | the table below, nothing else (no alert settings, no acknowledging, no `users/me/`)                                             | required (≥ 1) |
+
+Allowed for `alerts` (`P` = `workspaces/{slug}/projects/{id}/liviere/alerts/` under `/api/v1/`). Fork views declare it
+in a class attribute `liviere_token_scopes`; the one upstream view is listed in `api_scopes/rules.py`
+(`upstream_allowed()`). The match is on the exact view class and method, never on the path or the route name.
+
+| View                           | Route                                    | Methods   |
+| ------------------------------ | ---------------------------------------- | --------- |
+| `AlertsAPIEndpoint`            | `P`                                      | GET, POST |
+| `AlertCountsAPIEndpoint`       | `P counts/`                              | GET       |
+| `AlertDetailAPIEndpoint`       | `P {alert}/`                             | GET       |
+| `AlertResolveAPIEndpoint`      | `P {alert}/resolve/`                     | POST      |
+| `AlertResolveByKeyAPIEndpoint` | `P resolve/`                             | POST      |
+| `ProjectListCreateAPIEndpoint` | `workspaces/{slug}/projects/` (filtered) | GET       |
+
+**Pin.** A pinned key reaches only routes of its workspace that name one of its projects (`project_id` in the route,
+or the `pk` of the project detail), plus the list of projects `GET workspaces/{slug}/projects/`, which then lists only
+its projects (so `plane-alert -p DEMO` finds the project without seeing the others). Every other route – another
+workspace, another project, routes without a project such as `projects-lite/`, `users/me/`, members of the workspace
+or a work item by its identifier `DEMO-12` – answers `token_project_denied`. The pinned projects are stored as ids
+without foreign keys: deleting a project or a workspace never removes the row (a key without a row would become a full
+key). A deleted project stays pinned and leads nowhere; a pin with no project left reaches nothing.
+
+**Errors** (403, the body names neither the key nor its scope or projects; the scope is checked first):
+
+| Code                   | Body                                                                                      |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| `token_scope_denied`   | `{"error": "This API key does not allow this operation", "code": "token_scope_denied"}`   |
+| `token_project_denied` | `{"error": "This API key has no access to this project", "code": "token_project_denied"}` |
+
+An invalid, expired or deleted key answers as upstream: `{"detail": "Given API token is not valid"}` with 403 (DRF turns the 401 into 403, the key authentication sends no `WWW-Authenticate` header). Refusals of the scope come before the throttle (DRF checks permissions
+before throttles), like the view's own permission errors.
+
+**Endpoints** (session, `/api/`):
+
+| Endpoint                                           | Result                                                                                                                                                                                                      |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST users/me/liviere/api-tokens/`                | `{label, description?, expired_at?, scope: full\|read_only\|alerts, workspace_slug?, project_ids?}` → `201` upstream's key fields with `token` (shown only now) and `liviere_scope` (`null` for a full key) |
+| `GET users/me/liviere/api-tokens/scopes/`          | `{token id: {scope, pinned, workspace_slug, projects: [{id, identifier, name}]}}` of the person's own keys; full keys are not listed                                                                        |
+| `GET users/me/liviere/api-tokens/project-choices/` | `{workspaces: [{slug, name, projects: [{id, identifier, name}]}]}`: the projects the person is an active admin or member of                                                                                 |
+
+Creating checks: `scope` one of the three; `project_ids` required for `alerts`, optional for `read_only`, refused for
+`full`; all projects in the workspace `workspace_slug`, not archived, and the person an active admin or member of each.
+Errors `400 {error, code, field?}`: `invalid_scope`, `projects_required`, `projects_not_allowed`, `invalid_projects`,
+`workspace_not_found`, `project_not_found`, `not_a_member`, `invalid_label`, `invalid_expired_at`. The key and its
+scope row are written in one transaction. `expired_at` and `user_type` work as upstream. Listing, renaming and
+deleting keys stay with upstream's `/api/users/api-tokens/`; its `PATCH` never touches the scope. The creating route is
+private in `api_activity_logs` (`plane/liviere/search/privacy.py`).
+
+**Alert source.** A report sent with an API key and without `source` takes the key's label (one line, cut to 100
+characters) – also for full keys – unless the label is upstream's random default (32 hex characters). Name keys after
+the service (`backup-script`).
+
+**Deleting a key** (Profile → API keys) is upstream's soft delete: the key stops authenticating at once; its scope row
+goes away with the key's row (`CASCADE`) when it is finally removed.
+
+**Going back** to `.8` or to images without our code: the scope table is ignored there, so **scoped keys become full
+keys**. Deactivate them first:
+
+```sql
+UPDATE api_tokens SET is_active = false WHERE id IN (SELECT api_token_id FROM liviere_api_token_scopes);
+```
+
+then change `APP_RELEASE`. `migrate liviere 0012` on a fork image removes the table (and with it the knowledge of which
+keys were scoped, so run the `UPDATE` before).

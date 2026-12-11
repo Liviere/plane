@@ -59,6 +59,8 @@ class Context:
     channel: str
     slug: str
     now: datetime = field(default_factory=timezone.now)
+    # Source of a report sent without one: the label of the API key (plane/liviere/api_scopes/enforce.py)
+    default_source: str | None = None
 
 
 # Settings
@@ -166,6 +168,8 @@ def report(ctx, data):
     so it never holds its key."""
     obj = settings_of(ctx.project.id)
     fields = parse_alert(data, obj.email_recipients if obj else [])
+    if fields["source"] is None and ctx.default_source:
+        fields["source"] = ctx.default_source
     with transaction.atomic():
         if fields["level"] == LOG or fields["key"] is None:
             alert, result = _insert(ctx, fields), CREATED
