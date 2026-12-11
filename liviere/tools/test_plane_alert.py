@@ -59,6 +59,8 @@ def alert(alert_id=17, **fields):
 
 
 DISABLED = (404, {"error": "Alerts are not enabled in this project", "code": "alerts_disabled"})
+SCOPE_DENIED = {"error": "This API key does not allow this operation", "code": "token_scope_denied"}
+PROJECT_DENIED = {"error": "This API key has no access to this project", "code": "token_project_denied"}
 
 
 class FakePlane(BaseHTTPRequestHandler):
@@ -66,6 +68,8 @@ class FakePlane(BaseHTTPRequestHandler):
 
     requests = []
     responses = []
+    # (status, body) of the project list; None: DEMO and OFF
+    projects_response = None
 
     def log_message(self, *args):
         pass
@@ -92,7 +96,7 @@ class FakePlane(BaseHTTPRequestHandler):
             }
         )
         if url.path.endswith("/projects/"):
-            return self._json(200, {"results": [PROJECT, OFF]})
+            return self._json(*(FakePlane.projects_response or (200, {"results": [PROJECT, OFF]})))
         status, value = FakePlane.responses.pop(0)
         return self._json(status, value)
 
@@ -113,6 +117,7 @@ class PlaneAlertTest(unittest.TestCase):
     def setUp(self):
         FakePlane.requests = []
         FakePlane.responses = []
+        FakePlane.projects_response = None
         env = {
             "PLANE_API_KEY": "plane_api_test",
             "PLANE_WORKSPACE_SLUG": "acme",
@@ -246,6 +251,40 @@ class PlaneAlertTest(unittest.TestCase):
         code, _, err = self.run_cli("add", "-p", "DEMO", "--level", "info", "T")
         self.assertEqual(code, 1)
         self.assertIn("admin or member of project DEMO", err)
+
+    def test_scope_refusal(self):
+        FakePlane.responses = [(403, SCOPE_DENIED)]
+        code, _, err = self.run_cli("add", "-p", "DEMO", "--level", "info", "T")
+        self.assertEqual(code, 1)
+        self.assertIn("This API key does not allow this operation", err)
+        self.assertNotIn("admin or member", err)
+
+    def test_project_refusal(self):
+        for argv in (
+            ("add", "-p", "DEMO", "--level", "info", "T"),
+            ("list", "-p", "DEMO"),
+            ("resolve", "-p", "DEMO", "--key", "backup"),
+        ):
+            FakePlane.responses = [(403, PROJECT_DENIED)]
+            code, _, err = self.run_cli(*argv)
+            self.assertEqual(code, 1, argv)
+            self.assertIn("This API key has no access to project DEMO", err)
+
+    def test_refusal_of_the_project_list(self):
+        # A pinned key asking another workspace, or a key whose scope does not allow listing projects
+        FakePlane.projects_response = (403, PROJECT_DENIED)
+        code, _, err = self.run_cli("list", "-p", "DEMO")
+        self.assertEqual(code, 1)
+        self.assertIn("This API key has no access to project DEMO", err)
+        FakePlane.projects_response = (403, SCOPE_DENIED)
+        code, _, err = self.run_cli("list", "-p", "DEMO")
+        self.assertIn("This API key does not allow this operation", err)
+
+    def test_pinned_key_sees_only_its_projects(self):
+        FakePlane.projects_response = (200, {"results": [PROJECT]})
+        code, _, err = self.run_cli("add", "-p", "OFF", "--level", "info", "T")
+        self.assertEqual(code, 1)
+        self.assertIn("Project OFF not found (projects of this key: DEMO)", err)
 
     def test_add_needs_a_valid_level(self):
         code, _, _ = self.run_cli("add", "-p", "DEMO", "--level", "fatal", "T")

@@ -15,7 +15,10 @@ notification (at most once per cycle; a critical alert notifies again at its nex
 Nothing is reserved while the feature is off or the project is archived or deleted: repeats wait, and the first
 run after the feature is turned on again sends a pending critical alert once, then keeps its interval.
 
-Acknowledging or resolving an alert sets `next_notify_at` to NULL (services.py), which ends its repeats."""
+Acknowledging or resolving an alert sets `next_notify_at` to NULL (services.py), which ends its repeats.
+
+E-mails are limited (email_limit.py): an e-mail over the limit waits and goes out in a digest, which the periodic run
+sends after the due notifications (send_digests). Push is never limited."""
 
 import logging
 from datetime import timedelta
@@ -72,15 +75,21 @@ def due_ids(now=None):
     )
 
 
-def send(alert):
-    """Sends the notifications of a reserved alert; returns {"push": n, "email": n}. Channels: notify.py. Push goes
-    first and an e-mail failure never stops it; errors are logged by their type only."""
-    from plane.liviere.alerts import notify
+def send(alert, now=None):
+    """Sends the notifications of a reserved alert; returns {"push": n, "email": n} (0 e-mails also when the e-mail
+    waits for the digest). Channels: notify.py. Push goes first and an e-mail failure never stops it; errors are
+    logged by their type only."""
+    from plane.liviere.alerts import email_limit, notify
 
+    now = now or timezone.now()
     sent = {"push": 0, "email": 0}
-    for channel, deliver in (("push", notify.send_push), ("email", notify.send_email)):
+    channels = (
+        ("push", lambda: notify.send_push(alert)),
+        ("email", lambda: notify.send_email(alert, claim=lambda: email_limit.claim_email(alert, now))),
+    )
+    for channel, deliver in channels:
         try:
-            sent[channel] = deliver(alert)
+            sent[channel] = deliver()
         except Exception as e:
             logger.warning("liviere alerts: %s failed: %s", channel, type(e).__name__)
     return sent
@@ -90,7 +99,29 @@ def notify_due(alert_id, now=None):
     alert = reserve(alert_id, now)
     if alert is None:
         return None
-    return send(alert)
+    return send(alert, now)
+
+
+def send_digests(now=None):
+    """Periodic run: one digest per budget with e-mails waiting, when the limit has room; returns how many digests
+    were claimed. One failing budget never stops the others; only the type of the error is logged."""
+    from plane.liviere.alerts import email_limit, notify
+
+    now = now or timezone.now()
+    claimed = 0
+    for project_id, api_token_id in email_limit.waiting_budgets():
+        try:
+            alerts = email_limit.claim_digest(project_id, api_token_id, now)
+            if alerts:
+                claimed += 1
+                notify.send_digest(alerts)
+        except Exception as e:
+            logger.warning("liviere alerts: digest failed: %s", type(e).__name__)
+    try:
+        email_limit.forget_old_sends(now)
+    except Exception as e:
+        logger.warning("liviere alerts: cleanup failed: %s", type(e).__name__)
+    return claimed
 
 
 def notify_all_due(now=None):

@@ -129,11 +129,17 @@ def notify_alert(alert_id):
 @shared_task(name=REPEAT_ALERT_NOTIFICATIONS_TASK)
 def repeat_alert_notifications():
     """Every minute (django_celery_beat row "liviere: repeat critical alerts", migration 0012): repeats of critical
-    alerts, and first notifications whose task was lost (e.g. the broker was down at the commit)."""
-    from plane.liviere.alerts.delivery import notify_all_due
+    alerts, first notifications whose task was lost (e.g. the broker was down at the commit), then the digests of
+    e-mails held back by the e-mail limit (plane/liviere/alerts/email_limit.py)."""
+    from plane.liviere.alerts.delivery import notify_all_due, send_digests
 
+    notified = 0
     try:
-        return notify_all_due()
+        notified = notify_all_due()
     except Exception as e:
         _log_alert_failure(e)
-        return 0
+    try:
+        send_digests()
+    except Exception as e:
+        _log_alert_failure(e)
+    return notified

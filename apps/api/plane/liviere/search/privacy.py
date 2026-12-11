@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
-# Routes whose requests and responses carry work item, decision or alert text. APITokenLogMiddleware
-# (plane/middleware/logger.py, hook marked "Liviere/plane fork") keeps a row for them in api_activity_logs, but
-# without the query string, the request body and the response body. Kept free of model imports: the middleware
-# imports it at load time.
+# Routes whose requests and responses carry work item, decision or alert text, or a new API key.
+# APITokenLogMiddleware (plane/middleware/logger.py, hook marked "Liviere/plane fork") keeps a row for them in
+# api_activity_logs, but without the query string, the request body and the response body. Kept free of model
+# imports: the middleware imports it at load time.
 
 import re
 
@@ -16,6 +16,9 @@ _PRIVATE_API_PATHS = (
     re.compile(r"^/api/(v1/)?workspaces/[^/]+/projects/[^/]+/liviere/decisions(/.*)?$"),
     # Alerts (plane/liviere/alerts): titles and bodies of alerts, both trees for the same reason
     re.compile(r"^/api/(v1/)?workspaces/[^/]+/projects/[^/]+/liviere/alerts(/.*)?$"),
+    # API keys with a scope (plane/liviere/api_scopes): the response of creating one carries the new key. Session
+    # routes, logged only when a request also sends an X-Api-Key header
+    re.compile(r"^/api/users/me/liviere/api-tokens(/.*)?$"),
 )
 
 

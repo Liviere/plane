@@ -1,0 +1,13 @@
+{% autoescape off %}{{ digest.heading }} · {{ project_name }} ({{ project_identifier }})
+
+{{ digest.intro }}
+{% for item in items %}
+- {{ item.level_name|upper }} · {{ item.time }} · {{ item.title }}{% if item.link %}
+  {{ item.link }}{% endif %}{% endfor %}{% if more_text %}
+- {{ more_text }}{% endif %}
+
+{{ digest.times_in }}: {{ time_zone }}{% if page %}
+{{ digest.open_page }}: {{ page }}{% endif %}
+--
+{{ texts.footer }}
+{% endautoescape %}

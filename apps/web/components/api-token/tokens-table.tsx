@@ -19,6 +19,8 @@ import { cn, renderFormattedDate } from "@plane/utils";
 import { DeleteApiTokenModal } from "@/components/api-token/delete-token-modal";
 import type { DataTableColumn } from "@/components/common/data-table";
 import { DataTable } from "@/components/common/data-table";
+// Liviere/plane fork: the scope of each key
+import { ApiTokenScopeBadge } from "@/liviere/api-token-scopes/scope-badge";
 
 /** The row's "…" menu; deleting goes through the confirmation modal. */
 function ApiTokenQuickActions({ token }: { token: IApiToken }) {
@@ -84,6 +86,12 @@ export function ApiTokensTable({ tokens }: Props) {
           </div>
         );
       },
+    },
+    // Liviere/plane fork: the scope column (apps/web/liviere/api-token-scopes)
+    {
+      key: "liviere_scope",
+      content: t("liviere.api_token_scopes.column"),
+      tdRender: (token) => <ApiTokenScopeBadge tokenId={token.id} />,
     },
     {
       key: "status",

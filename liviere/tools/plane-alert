@@ -99,8 +99,11 @@ class Plane:
         return json.loads(body_bytes) if body_bytes else None
 
     def project(self, ref):
-        """Project by identifier (DEMO), id or name."""
-        projects = self.request("GET", f"{self.base}/projects/", {"per_page": 100})["results"]
+        """Project by identifier (DEMO), id or name. A key pinned to projects lists only its own."""
+        try:
+            projects = self.request("GET", f"{self.base}/projects/", {"per_page": 100})["results"]
+        except Failure as e:
+            raise scope_explained(e, ref)
         for project in projects:
             if ref.lower() in (project["identifier"].lower(), str(project["id"]), project["name"].lower()):
                 return project
@@ -125,8 +128,27 @@ def api_failure(status, text):
     return Failure(f"HTTP {status}: {message}", status, parsed.get("code"), field)
 
 
+def scope_explained(failure, project_ref):
+    """A refusal because of the key's scope or project pin (LIVIERE.md, "API key scopes"); other failures unchanged."""
+    if failure.code == "token_scope_denied":
+        return Failure(
+            "This API key does not allow this operation (its scope is limited; see Profile → API keys)",
+            failure.status,
+            failure.code,
+        )
+    if failure.code == "token_project_denied":
+        return Failure(
+            f"This API key has no access to project {project_ref} (it is limited to other projects)",
+            failure.status,
+            failure.code,
+        )
+    return failure
+
+
 def explained(failure, project_ref):
     """The failure with a hint for the errors people meet most."""
+    if failure.code in ("token_scope_denied", "token_project_denied"):
+        return scope_explained(failure, project_ref)
     if failure.code == "alerts_disabled":
         return Failure(
             f"Alerts are not enabled in project {project_ref} (a project admin turns them on in the project settings)",

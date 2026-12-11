@@ -667,6 +667,35 @@
         "critical": "{count, plural, one {Otwarty alert krytyczny} few {# otwarte alerty krytyczne} many {# otwartych alertów krytycznych} other {# otwartego alertu krytycznego}}",
         "warning": "{count, plural, one {Otwarte ostrzeżenie} few {# otwarte ostrzeżenia} many {# otwartych ostrzeżeń} other {# otwartego ostrzeżenia}}"
       }
+    },
+    "api_token_scopes": {
+      "column": "Zakres",
+      "scope": "Zakres",
+      "scopes": {
+        "full": "Pełny",
+        "read_only": "Tylko odczyt",
+        "alerts": "Alerty"
+      },
+      "hints": {
+        "full": "Wszystko, co może Twoje konto.",
+        "read_only": "Tylko odczyt (GET), bez zmian.",
+        "alerts": "Tylko zgłaszanie, odczyt i rozwiązywanie alertów w wybranych projektach."
+      },
+      "immutable": "Zakresu nie da się później zmienić. Żeby go zmienić, utwórz nowy klucz.",
+      "projects_required": "Projekty (obowiązkowe): klucz działa tylko w nich",
+      "projects_optional": "Projekty (opcjonalne): bez nich klucz czyta wszystko, co może Twoje konto",
+      "workspace": "Przestrzeń robocza",
+      "loading": "Wczytywanie projektów…",
+      "no_projects": "Nie jesteś administratorem ani członkiem żadnego projektu w tej przestrzeni roboczej.",
+      "no_pinned_projects": "brak projektów",
+      "errors": {
+        "projects_required": "Wybierz co najmniej jeden projekt dla klucza alertów.",
+        "projects_not_allowed": "Pełnego klucza nie można ograniczyć do projektów.",
+        "project_not_found": "Wybrany projekt już nie istnieje w tej przestrzeni roboczej.",
+        "not_a_member": "Musisz być administratorem albo członkiem każdego wybranego projektu.",
+        "workspace_not_found": "Wybierz przestrzeń roboczą projektów.",
+        "load_failed": "Nie udało się wczytać Twoich projektów."
+      }
     }
   }
 }

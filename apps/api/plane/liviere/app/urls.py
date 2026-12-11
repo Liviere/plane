@@ -24,6 +24,7 @@ from .activity import (
     ProjectActivitySummaryDetailEndpoint,
     ProjectActivitySettingsEndpoint,
 )
+from .api_tokens import ApiTokenProjectChoicesEndpoint, ApiTokenScopesEndpoint, ScopedApiTokensEndpoint
 from .push import PushProjectsEndpoint, PushSettingsEndpoint, PushSubscriptionsEndpoint, PushTestEndpoint
 from .unread import (
     NewWorkItemsCountEndpoint,
@@ -187,6 +188,22 @@ urlpatterns = [
         "users/me/liviere/push/test/",
         PushTestEndpoint.as_view(http_method_names=["post"]),
         name="liviere-push-test",
+    ),
+    # API keys with a scope (plane/liviere/api_scopes)
+    path(
+        "users/me/liviere/api-tokens/",
+        ScopedApiTokensEndpoint.as_view(http_method_names=["post"]),
+        name="liviere-api-tokens",
+    ),
+    path(
+        "users/me/liviere/api-tokens/scopes/",
+        ApiTokenScopesEndpoint.as_view(http_method_names=["get"]),
+        name="liviere-api-token-scopes",
+    ),
+    path(
+        "users/me/liviere/api-tokens/project-choices/",
+        ApiTokenProjectChoicesEndpoint.as_view(http_method_names=["get"]),
+        name="liviere-api-token-project-choices",
     ),
 ]
 

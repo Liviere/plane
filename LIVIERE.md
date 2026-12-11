@@ -785,13 +785,14 @@ feature on separately.
 
 Code: `apps/api/plane/liviere/alerts/` (`rules.py` levels, states and field checks, `services.py` writes,
 `queries.py` filters and counts, `delivery.py` when notifications are due, `notify.py` push and e-mail,
-`messages.py` texts, `serialize.py`, `endpoints.py` handlers shared by both trees, `routes.py`),
-`liviere/app/alerts.py` and `liviere/api/alerts.py` (views), the e-mail templates
-`plane/liviere/templates/liviere/alerts/alert.{html,txt}`, `liviere/models.py`, migration `0012` (tables
-`liviere_alert_settings`, `liviere_alerts`, `liviere_alert_push_opt_outs` and the periodic task row), tasks
+`email_limit.py` the limit of e-mails, `messages.py` texts, `serialize.py`, `endpoints.py` handlers shared by both
+trees, `routes.py`), `liviere/app/alerts.py` and `liviere/api/alerts.py` (views), the e-mail templates
+`plane/liviere/templates/liviere/alerts/{alert,digest}.{html,txt}`, `liviere/models.py`, migrations `0012` (tables
+`liviere_alert_settings`, `liviere_alerts`, `liviere_alert_push_opt_outs` and the periodic task row) and `0014`
+(the e-mail limit: `api_token_id` and `email_deferred_at` of `liviere_alerts`, table `liviere_alert_email_sends`), tasks
 `plane.liviere.tasks.notify_alert` and `repeat_alert_notifications`, and `kind: "alert"` in the service worker
 `apps/web/public/liviere/push-sw.js`. Tests: `plane/tests/contract/api/test_alerts.py`,
-`plane/tests/contract/app/test_alert_notifications.py`.
+`plane/tests/contract/app/test_alert_notifications.py`, `plane/tests/contract/app/test_alert_email_limit.py`.
 
 **No passwords, tokens or customer data in alerts.** The title and body go out by e-mail (outside the server) and
 through the browsers' push services; write what happened and where to look, not the secret itself.
@@ -884,11 +885,24 @@ by their type only: alert text never reaches the logs, and the alert routes are 
   reminder number, the body and a link built from `WEB_URL` (`APP_BASE_URL` as a fallback; without both, no link).
   Polish when the address belongs to a Plane account with a Polish profile. An SMTP error is logged by its type and
   stops neither push nor the other addresses.
+- **E-mail limit** (`email_limit.py`, constants in the code, no setting): in a rolling window of 60 minutes at most
+  **20 alert e-mails per budget** and **60 per project**. One alert e-mail counts once however many addresses it goes
+  to, first e-mails and repeats of critical alerts alike. A budget is the API key that reported (or escalated) the
+  alert, or the browser for alerts reported there, so a leaked key flooding a project cannot hold back the e-mails of
+  the other services. Over the limit the alert is stored and pushed as usual, but its e-mail waits
+  (`email_deferred_at`); while a budget has an open alert waiting, its new e-mails wait too. The periodic task sends
+  one **digest** per waiting budget as soon as the window has room for it (it counts as one e-mail): subject
+  `[DIGEST] DEMO: 3 alerts`, to each address only the alerts meant for it, with level, time and a link per alert, at
+  most 50 listed and "and N more". An alert acknowledged, resolved or closed while it waited is left out (nothing is
+  sent when none is left); a waiting critical alert that keeps repeating is one entry. The decision takes the lock of
+  the project's settings row for a few queries only (SMTP runs after the commit), so two overlapping runs send a
+  digest once and the count never goes over the limit. As with single notifications, a worker dying between claiming a digest and sending it loses that digest, i.e. the e-mails of all its alerts (they stay open on the alerts page). Send rows older than 2 hours are removed by the same task.
+  While the feature is off or the project is archived, digests wait. Push is never limited.
 
 **`liviere/tools/plane-alert`** – the command-line client for scripts and agents (Python standard library only, the
 same configuration as `plane-log`: `~/.config/plane-mcp/env` or `$PLANE_LOG_ENV`, variables in the environment
-win). On a server, use the key of a technical account that is a member of only the projects it reports to (not a
-person's key):
+win). On a server, use a key with the `alerts` scope pinned to the projects it reports to (one key per service, see
+_API key scopes_), not a full key:
 
 ```sh
 plane-alert add -p DEMO --level critical --key backup --source backup-script "Backup failed"
@@ -903,7 +917,10 @@ plane-alert resolve -p DEMO --id 17
 `add` prints `created #17 critical: Backup failed`, `bumped #17 (3 reports, open)` or `escalated #17 to critical`;
 `list` one line per alert (`#17  CRITICAL  open  2026-12-09 03:10  ×3  [backup]  Backup failed  (backup-script)`,
 time in the project's time zone) and `N of TOTAL`. Errors go to standard error with exit code 1, e.g.
-`Alerts are not enabled in project DEMO (a project admin turns them on in the project settings)`. Tests:
+`Alerts are not enabled in project DEMO (a project admin turns them on in the project settings)`. A key refused by its scope or pin (_API key scopes_) gets `This API key does not allow this operation (its scope is
+limited; see Profile → API keys)` or `This API key has no access to project DEMO (it is limited to other projects)`; a
+pinned key lists only its own projects, so `-p` with another project of the workspace says `Project OTHER not found
+(projects of this key: DEMO)`. Tests:
 `python3 -m unittest liviere/tools/test_plane_alert.py`. Install like `plane-log`, as a copy of the file in
 `~/.local/bin`.
 
@@ -936,7 +953,10 @@ worker passes `renotify`/`requireInteraction` and tells open tabs `liviere:alert
 
 **Going back** to images without our code: disable the periodic task first (`liviere: repeat critical alerts`, see
 _Disabling the sync_ above); the tables stay unused. `migrate liviere 0011` on a fork image removes them and the
-periodic task row. To stop alert notifications while staying on a fork image, turn the feature off in the project
+periodic task row. Back to `.8` (alerts without the e-mail limit): deactivate scoped keys first (_API key scopes_),
+then `migrate liviere 0012` on a `.9` image removes the e-mail limit (`0014`) and the key scopes (`0013`); `.8`
+itself ignores the extra columns and tables, so the migration may also wait. E-mails waiting for a digest are then
+never sent. To stop alert notifications while staying on a fork image, turn the feature off in the project
 (disabling the periodic task stops only the repeats).
 
 ### Alerts page (`/:workspace/projects/:id/alerts`)
@@ -989,3 +1009,104 @@ text by `code` or the server text.
 **Link.** `?alert=<id>` (push and e-mail) unfolds, highlights (4 s) and scrolls to the alert; when the list does not
 show it (a later page, or the filter hides it), it is loaded by id and pinned above the list with _Close_, which drops
 the parameter. A missing alert gets a plain notice.
+
+## API key scopes (`/api/users/me/liviere/api-tokens/`)
+
+Upstream API keys can do everything their account can. A key may get a **scope** when it is created, and optionally a
+**pin** to projects, so that a service gets a key of its own that can only report alerts in one project. The scope
+cannot be changed or widened afterwards: to change it, create a new key and delete the old one.
+
+Code: `apps/api/plane/liviere/api_scopes/` (`rules.py` what each scope allows, `enforce.py` the check, `tokens.py`
+creating keys and reading scopes), `liviere/app/api_tokens.py` (session endpoints), `liviere/models.py`
+(`ApiTokenScope`), migration `0013` (table `liviere_api_token_scopes`). Hook points in official files: `check_permissions`
+of `BaseAPIView` and `BaseViewSet` in `plane/api/views/base.py` (the scope is checked after authentication and before
+the view's permissions), and the filter of the project list in `ProjectListCreateAPIEndpoint.get_queryset`
+(`plane/api/views/project.py`). Tests: `plane/tests/contract/api/test_token_scopes.py` (a walk over every route of
+`plane.api.urls` with a key of each scope), `plane/tests/contract/app/test_api_token_scopes_app.py`.
+
+**Scopes.** A key without a row in `liviere_api_token_scopes` is a **full** key and works exactly as upstream; all keys
+created before `.9` are full. A key with a row is **denied by default**: every route that is not explicitly allowed
+for its scope answers 403. A scope never adds rights: the account's roles still apply (a guest's `alerts` key still
+gets the usual 403 from the view).
+
+| Scope       | Allowed                                                                                                                         | Pin            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| (none)      | everything the account may do (upstream)                                                                                        | –              |
+| `read_only` | `GET` and `HEAD` on every route of `/api/v1/`; any other method (also `OPTIONS` and the `POST` of the content search) is denied | optional       |
+| `alerts`    | the table below, nothing else (no alert settings, no acknowledging, no `users/me/`)                                             | required (≥ 1) |
+
+Allowed for `alerts` (`P` = `workspaces/{slug}/projects/{id}/liviere/alerts/` under `/api/v1/`). Fork views declare it
+in a class attribute `liviere_token_scopes`; the one upstream view is listed in `api_scopes/rules.py`
+(`upstream_allowed()`). The match is on the exact view class and method, never on the path or the route name.
+
+| View                           | Route                                    | Methods   |
+| ------------------------------ | ---------------------------------------- | --------- |
+| `AlertsAPIEndpoint`            | `P`                                      | GET, POST |
+| `AlertCountsAPIEndpoint`       | `P counts/`                              | GET       |
+| `AlertDetailAPIEndpoint`       | `P {alert}/`                             | GET       |
+| `AlertResolveAPIEndpoint`      | `P {alert}/resolve/`                     | POST      |
+| `AlertResolveByKeyAPIEndpoint` | `P resolve/`                             | POST      |
+| `ProjectListCreateAPIEndpoint` | `workspaces/{slug}/projects/` (filtered) | GET       |
+
+**Pin.** A pinned key reaches only routes of its workspace that name one of its projects (`project_id` in the route,
+or the `pk` of the project detail), plus the list of projects `GET workspaces/{slug}/projects/`, which then lists only
+its projects (so `plane-alert -p DEMO` finds the project without seeing the others). Every other route – another
+workspace, another project, routes without a project such as `projects-lite/`, `users/me/`, members of the workspace
+or a work item by its identifier `DEMO-12` – answers `token_project_denied`. The pinned projects are stored as ids
+without foreign keys: deleting a project or a workspace never removes the row (a key without a row would become a full
+key). A deleted project stays pinned and leads nowhere; a pin with no project left reaches nothing.
+
+**Errors** (403, the body names neither the key nor its scope or projects; the scope is checked first):
+
+| Code                   | Body                                                                                      |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| `token_scope_denied`   | `{"error": "This API key does not allow this operation", "code": "token_scope_denied"}`   |
+| `token_project_denied` | `{"error": "This API key has no access to this project", "code": "token_project_denied"}` |
+
+An invalid, expired or deleted key answers as upstream: `{"detail": "Given API token is not valid"}` with 403 (DRF turns the 401 into 403, the key authentication sends no `WWW-Authenticate` header). Refusals of the scope come before the throttle (DRF checks permissions
+before throttles), like the view's own permission errors.
+
+**Endpoints** (session, `/api/`):
+
+| Endpoint                                           | Result                                                                                                                                                                                                      |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST users/me/liviere/api-tokens/`                | `{label, description?, expired_at?, scope: full\|read_only\|alerts, workspace_slug?, project_ids?}` → `201` upstream's key fields with `token` (shown only now) and `liviere_scope` (`null` for a full key) |
+| `GET users/me/liviere/api-tokens/scopes/`          | `{token id: {scope, pinned, workspace_slug, projects: [{id, identifier, name}]}}` of the person's own keys; full keys are not listed                                                                        |
+| `GET users/me/liviere/api-tokens/project-choices/` | `{workspaces: [{slug, name, projects: [{id, identifier, name}]}]}`: the projects the person is an active admin or member of                                                                                 |
+
+Creating checks: `scope` one of the three; `project_ids` required for `alerts`, optional for `read_only`, refused for
+`full`; all projects in the workspace `workspace_slug`, not archived, and the person an active admin or member of each.
+Errors `400 {error, code, field?}`: `invalid_scope`, `projects_required`, `projects_not_allowed`, `invalid_projects`,
+`workspace_not_found`, `project_not_found`, `not_a_member`, `invalid_label`, `invalid_expired_at`. The key and its
+scope row are written in one transaction. `expired_at` and `user_type` work as upstream. Listing, renaming and
+deleting keys stay with upstream's `/api/users/api-tokens/`; its `PATCH` never touches the scope. The creating route is
+private in `api_activity_logs` (`plane/liviere/search/privacy.py`).
+
+**Alert source.** A report sent with an API key and without `source` takes the key's label (one line, cut to 100
+characters) – also for full keys – unless the label is upstream's random default (32 hex characters). Name keys after
+the service (`backup-script`).
+
+**Web** (Profile → API keys, `/settings/profile/api-tokens`). The _Create API key_ dialog asks for the scope (Full
+by default, Read only, Alerts; the note says the scope cannot be changed later and a new key is the way to change it).
+For Read only and Alerts it lists the projects the person is an admin or member of (`project-choices/`; a workspace
+picker when there is more than one workspace, all chosen projects from one workspace); Alerts needs at least one,
+Read only without any reads everything the account can. The key is created through `POST users/me/liviere/api-tokens/`
+and shown once, as upstream. The list of keys has a _Scope_ column: Full for a key without a scope, otherwise the scope
+and the identifiers of its pinned projects. Code: `apps/web/liviere/api-token-scopes/` (`model.ts` the logic without
+React, the service, data hooks, `scope-fields.tsx`, `scope-badge.tsx`), i18n `liviere.api_token_scopes.*`. Hook points
+in official files: the fields and the payload in `components/api-token/modal/form.tsx`, the service in
+`components/api-token/modal/create-token-modal.tsx`, the column in `components/api-token/tokens-table.tsx`. Tests:
+`node --test apps/web/liviere/api-token-scopes/*.test.mjs`.
+
+**Deleting a key** (Profile → API keys) is upstream's soft delete: the key stops authenticating at once; its scope row
+goes away with the key's row (`CASCADE`) when it is finally removed.
+
+**Going back** to `.8` or to images without our code: the scope table is ignored there, so **scoped keys become full
+keys**. Deactivate them first:
+
+```sql
+UPDATE api_tokens SET is_active = false WHERE id IN (SELECT api_token_id FROM liviere_api_token_scopes);
+```
+
+then change `APP_RELEASE`. `migrate liviere 0012` on a fork image removes the table (and with it the knowledge of which
+keys were scoped, so run the `UPDATE` before).
