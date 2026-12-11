@@ -7,10 +7,19 @@
 Levels, from quiet to loud: log (only stored, closed at once), info (push), warning (push and one e-mail),
 critical (push and e-mail at once, then every `critical_repeat_minutes` until acknowledged or resolved).
 
-States: open → acknowledged (a person in the browser) → resolved (the source, or a person), or closed (a log
-entry, never open). An open or acknowledged alert holds its `key`: the same key reported again bumps it instead of
-creating a new alert, until it is resolved (owner's decision of 2026-12-09: acknowledging must not let the next
-report of a problem that still lasts ring again). See LIVIERE.md ("Alerts").
+States: open → acknowledged (a person in the browser) → resolved (the source, or a person), or closed. An open or
+acknowledged alert holds its `key`: the same key reported again bumps it instead of creating a new alert, until it
+is resolved (owner's decision of 2026-12-09: acknowledging must not let the next report of a problem that still
+lasts ring again).
+
+Flows (owner's decision of 2026-12-11): what an alert needs before it is over, chosen per project for log and
+info, fixed for warning and critical, and stored on the alert when it is created (a changed setting applies to new
+alerts only):
+- none: closed at once (a log by default; an info still pushes once);
+- acknowledge: open until "Acknowledge", which closes it and frees its key, so for info and log the next report of
+  the same key is a new alert that notifies again (the 2026-12-09 rule above holds for the full flow only);
+- full: open → acknowledged → resolved (always for warning and critical; info before 2026-12-11).
+See LIVIERE.md ("Alerts").
 
 Error messages never quote what the client sent: they reach the client only, but the alert text must not end up
 in logs either."""
@@ -28,6 +37,16 @@ EMAIL_LEVELS = (WARNING, CRITICAL)
 
 OPEN, ACKNOWLEDGED, RESOLVED, CLOSED = "open", "acknowledged", "resolved", "closed"
 STATUSES = (OPEN, ACKNOWLEDGED, RESOLVED, CLOSED)
+# States in which a pending notification (`next_notify_at`) is still sent: open alerts, and an info of the "none"
+# flow, which is closed from the start but pushes once
+NOTIFIABLE_STATUSES = (OPEN, CLOSED)
+# Flows: what an alert needs before it is over (see the module docstring)
+NONE, ACKNOWLEDGE, FULL = "none", "acknowledge", "full"
+FLOWS = (NONE, ACKNOWLEDGE, FULL)
+# Levels whose flow a project chooses, with the default of each; warning and critical always have the full flow
+DEFAULT_FLOWS = {LOG: NONE, INFO: ACKNOWLEDGE}
+FLOW_SETTING = {LOG: "log_flow", INFO: "info_flow"}
+
 # States in which an alert holds its key (partial unique index of the migration, bumping, resolving by key)
 KEY_HOLDING_STATUSES = (OPEN, ACKNOWLEDGED)
 
@@ -45,7 +64,7 @@ MAX_REPEAT_MINUTES = 1440
 DEFAULT_REPEAT_MINUTES = 60
 
 ALERT_FIELDS = ("level", "title", "body", "source", "key", "email_to")
-SETTINGS_FIELDS = ("enabled", "email_recipients", "critical_repeat_minutes")
+SETTINGS_FIELDS = ("enabled", "email_recipients", "critical_repeat_minutes", "log_flow", "info_flow")
 
 
 class AlertError(ValueError):
@@ -193,6 +212,19 @@ def repeat_minutes_value(value):
     return value
 
 
+def flow_value(value, field):
+    if value not in FLOWS:
+        raise AlertError(f"'{field}' must be one of {', '.join(FLOWS)}", field, code="invalid_flow")
+    return value
+
+
+def flow_of(level, settings):
+    """The flow of a new alert of `level` by the project's settings (None: the defaults)."""
+    if level not in DEFAULT_FLOWS:
+        return FULL
+    return getattr(settings, FLOW_SETTING[level], None) or DEFAULT_FLOWS[level]
+
+
 def boolean(value, field):
     if not isinstance(value, bool):
         raise AlertError(f"'{field}' must be true or false", field)
@@ -223,6 +255,8 @@ def parse_settings(data):
         "enabled": lambda value: boolean(value, "enabled"),
         "email_recipients": recipients_value,
         "critical_repeat_minutes": repeat_minutes_value,
+        "log_flow": lambda value: flow_value(value, "log_flow"),
+        "info_flow": lambda value: flow_value(value, "info_flow"),
     }
     return {name: parsers[name](value) for name, value in data.items()}
 

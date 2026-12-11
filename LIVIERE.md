@@ -789,37 +789,71 @@ Code: `apps/api/plane/liviere/alerts/` (`rules.py` levels, states and field chec
 trees, `routes.py`), `liviere/app/alerts.py` and `liviere/api/alerts.py` (views), the e-mail templates
 `plane/liviere/templates/liviere/alerts/{alert,digest}.{html,txt}`, `liviere/models.py`, migrations `0012` (tables
 `liviere_alert_settings`, `liviere_alerts`, `liviere_alert_push_opt_outs` and the periodic task row) and `0014`
-(the e-mail limit: `api_token_id` and `email_deferred_at` of `liviere_alerts`, table `liviere_alert_email_sends`), tasks
+(the e-mail limit: `api_token_id` and `email_deferred_at` of `liviere_alerts`, table `liviere_alert_email_sends`) and
+`0015` (flows: `flow` of `liviere_alerts`, `log_flow` and `info_flow` of `liviere_alert_settings`), tasks
 `plane.liviere.tasks.notify_alert` and `repeat_alert_notifications`, and `kind: "alert"` in the service worker
 `apps/web/public/liviere/push-sw.js`. Tests: `plane/tests/contract/api/test_alerts.py`,
-`plane/tests/contract/app/test_alert_notifications.py`, `plane/tests/contract/app/test_alert_email_limit.py`.
+`plane/tests/contract/app/test_alert_notifications.py`, `plane/tests/contract/app/test_alert_email_limit.py`,
+`plane/tests/contract/api/test_alert_flows.py`.
 
 **No passwords, tokens or customer data in alerts.** The title and body go out by e-mail (outside the server) and
 through the browsers' push services; write what happened and where to look, not the secret itself.
 
 **Levels.**
 
-| Level      | Push                                       | E-mail                                         | State after the report |
-| ---------- | ------------------------------------------ | ---------------------------------------------- | ---------------------- |
-| `log`      | –                                          | –                                              | `closed` at once       |
-| `info`     | yes                                        | –                                              | `open`                 |
-| `warning`  | yes                                        | once                                           | `open`                 |
-| `critical` | yes, again every `critical_repeat_minutes` | at once, again every `critical_repeat_minutes` | `open`                 |
+| Level      | Push                                       | E-mail                                         | Flow (below)                       |
+| ---------- | ------------------------------------------ | ---------------------------------------------- | ---------------------------------- |
+| `log`      | –                                          | –                                              | per project, default `none`        |
+| `info`     | yes                                        | –                                              | per project, default `acknowledge` |
+| `warning`  | yes                                        | once                                           | always `full`                      |
+| `critical` | yes, again every `critical_repeat_minutes` | at once, again every `critical_repeat_minutes` | always `full`                      |
 
 **States.** `open` → `acknowledged` (a person in the browser saw it: repeats stop) → `resolved` (the source, or a
-person, says the problem is over); a `log` entry is `closed` and never open. An `open` or `acknowledged` alert holds
-its `key`: the same key reported again bumps it (`occurrences`, `last_seen_at`) without notifying, also after it was
-acknowledged, so a check that keeps failing every 5 minutes does not ring again after somebody acknowledged it. A
-higher level escalates it instead: new level, title, body, source and `email_to`, `open` again (the acknowledgement
-is cleared) and notified anew. A lower or equal level never lowers it. A `log` never merges. After `resolve` the key
-is free and the next report creates a new alert. Keyed reports of a project take a lock on its settings row one at a
-time, so two parallel reports of a new key give one alert (`created` and `bumped`) and no rejected insert ever
-writes the alert text into the database server's log; a partial unique index on the key of holding alerts stays as
-the guarantee. **Report repeating checks with a `key`**: without one every call is a new alert with its own
-notifications, limited only by the API key throttle (60 requests a minute).
+person, says the problem is over), or `closed` (over without a resolution: closed at once, or closed by acknowledging,
+see the flows). An `open` or `acknowledged` alert holds its `key`: the same key reported again bumps it
+(`occurrences`, `last_seen_at`) without notifying, also after it was acknowledged, so a check that keeps failing every
+5 minutes does not ring again after somebody acknowledged it. A higher level escalates it instead: new level, title,
+body, source and `email_to`, `open` again (the acknowledgement is cleared), the flow of the new level by the current
+settings, and notified anew. A lower or equal level never lowers it. After `resolve` (or after the acknowledgement
+that closes an alert of the `acknowledge` flow) the key is free and the next report creates a new alert.
 
-**Switch and roles.** Settings `{enabled, email_recipients, critical_repeat_minutes}`: off, no addresses, 60 by
-default; addresses lower-case, distinct, at most 20; the interval 5–1440 minutes. Read by project admins and
+**Flows** (owner's decision of 2026-12-11). What an alert needs before it is over, chosen per project for
+`log` and `info` (`log_flow`, `info_flow` in the settings), fixed for `warning` and `critical`:
+
+| Flow          | After the report | Buttons in the browser    | _Acknowledge_                          |
+| ------------- | ---------------- | ------------------------- | -------------------------------------- |
+| `none`        | `closed` at once | none                      | – (nothing to acknowledge)             |
+| `acknowledge` | `open`           | _Acknowledge_             | `closed`, with `acknowledged_by`/`_at` |
+| `full`        | `open`           | _Acknowledge_, _Resolved_ | `acknowledged`, keeps the key          |
+
+- Defaults: log `none` (as before flows), info `acknowledge` (an info is news, not necessarily a problem: taking it in
+  is enough). The settings page marks them as recommended.
+- An alert keeps the flow it got when it was created (`flow` in the response); a changed setting applies to new
+  reports only. Alerts that existed before `.9` (migration `0015`): logs `none`, the rest `full` – they end as they
+  would have; existing settings get the defaults, so new info alerts of every project close with _Acknowledge_.
+- `resolve` (by id or by key) works on `open` and `acknowledged` alerts in every flow, so a source may close an alert
+  of the `acknowledge` flow itself; an alert of the `none` flow is already closed (`changed: false`).
+- Level, not flow, decides the notifications: a log never pushes or e-mails, also when it waits for an
+  acknowledgement; an info of the `none` flow is stored `closed` and still pushes once.
+- Merging by key: a log of the `none` flow never merges. An info of the `none` flow with a key bumps an alert holding
+  the key at its level or above (an info from before the setting changed, a warning, a critical) without notifying,
+  as before; when nothing holds the key, or an open log does, it is a new alert, closed at once, pushed once, and the
+  log stays as it is (not escalated, not closed). Alerts of the `acknowledge` and `full` flows merge as described
+  under _States_.
+- **Repeated reports.** An info of the `none` flow reported again with the same key while nothing holds it pushes
+  every time; an alert of the `acknowledge` flow frees its key when acknowledged, so the next report of a problem
+  that still lasts is a new alert that pushes again (the rule "acknowledging does not let it ring again" holds for
+  the `full` flow only). For a problem that lasts, report a `warning`, or choose `full` for info.
+- `status=closed` therefore means: a log or info closed at once (`acknowledged_at` null) or an alert of the
+  `acknowledge` flow closed by a person (`acknowledged_by`/`_at` set). Keyed reports of a project take a lock on its settings row one at a
+  time, so two parallel reports of a new key give one alert (`created` and `bumped`) and no rejected insert ever
+  writes the alert text into the database server's log; a partial unique index on the key of holding alerts stays as
+  the guarantee. **Report repeating checks with a `key`**: without one every call is a new alert with its own
+  notifications, limited only by the API key throttle (60 requests a minute).
+
+**Switch and roles.** Settings `{enabled, email_recipients, critical_repeat_minutes, log_flow, info_flow}`: off,
+no addresses, 60, `none`, `acknowledge` by default; addresses lower-case, distinct, at most 20; the interval 5–1440
+minutes; a flow one of `none`, `acknowledge`, `full` (otherwise `400 invalid_flow`). Read by project admins and
 members in both trees, changed only by project admins in the browser (`PATCH` with an API key: 405 – a key must not
 add an address of its own). While off, every other route answers
 `404 {"error": "Alerts are not enabled in this project", "code": "alerts_disabled"}`. Project admins and members
@@ -831,22 +865,22 @@ report, read, acknowledge (browser only) and resolve; guests and people outside 
 
 | Endpoint                                                      | `/api/v1/`             | `/api/` | Result                                                                                                                                       |
 | ------------------------------------------------------------- | ---------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET P settings/`                                             | yes                    | yes     | `{enabled, email_recipients, critical_repeat_minutes}`                                                                                       |
-| `PATCH P settings/`                                           | 405                    | admins  | any of the three fields                                                                                                                      |
+| `GET P settings/`                                             | yes                    | yes     | `{enabled, email_recipients, critical_repeat_minutes, log_flow, info_flow}`                                                                  |
+| `PATCH P settings/`                                           | 405                    | admins  | any of the five fields                                                                                                                       |
 | `POST P`                                                      | yes                    | yes     | `{level, title, body?, source?, key?, email_to?}` → `201 {"result": "created", "alert"}` or `200` with `"bumped"`/`"escalated"`              |
 | `GET P`                                                       | yes                    | yes     | the list, newest `last_seen_at` first, pages of 50 (`per_page` ≤ 200, `cursor`); filters below                                               |
-| `GET P counts/`                                               | yes                    | yes     | open alerts `{info, warning, critical, total}` (not acknowledged)                                                                            |
+| `GET P counts/`                                               | yes                    | yes     | open alerts `{log, info, warning, critical, total}` (not acknowledged; `log` only with a log flow other than `none`)                         |
 | `GET P {alert}/`                                              | yes                    | yes     | the alert                                                                                                                                    |
-| `POST P {alert}/acknowledge/`                                 | 403 `session_required` | yes     | `{changed, alert}`; an alert that is not open: `changed: false`                                                                              |
+| `POST P {alert}/acknowledge/`                                 | 403 `session_required` | yes     | `{changed, alert}`; `acknowledged`, or `closed` in the `acknowledge` flow; an alert that is not open: `changed: false`                       |
 | `POST P {alert}/resolve/`                                     | yes                    | yes     | `{changed, alert}`; an alert already resolved or closed: `changed: false`                                                                    |
 | `POST P resolve/` `{key}`                                     | yes                    | yes     | `{resolved: n, results: [alert…]}`; no alert holding the key: `{resolved: 0, results: []}` (a script may call it after every successful run) |
-| `GET /api/workspaces/{slug}/liviere/alerts/enabled-projects/` | –                      | yes     | `{project_ids, open_counts: {project id: {info, warning, critical}}}` for the menu                                                           |
+| `GET /api/workspaces/{slug}/liviere/alerts/enabled-projects/` | –                      | yes     | `{project_ids, open_counts: {project id: {log, info, warning, critical}}}` for the menu                                                      |
 | `GET`/`PATCH /api/users/me/liviere/alerts/push/`              | –                      | yes     | the profile switches: `{projects: [{id, identifier, name, workspace_slug, workspace_name, push}]}`; `PATCH {project_id, push}`               |
 
 Fields of a report: `level` (required); `title` (required, one line, ≤ 200); `body` (text, ≤ 10,000, lines kept);
 `source` (one line, ≤ 100, e.g. `backup-script`); `key` (≤ 200, no spaces); `email_to` (a subset of the project's
 addresses; another address: `400 email_not_allowed`; missing: all of them; `[]`: no e-mail). An alert:
-`id, project_id, level, status, title, body, source, key, occurrences, first_seen_at, last_seen_at, email_to,
+`id, project_id, level, status, flow, title, body, source, key, occurrences, first_seen_at, last_seen_at, email_to,
 created_by, acknowledged_by, acknowledged_at, resolved_by, resolved_at, notify_count, last_notified_at,
 next_notify_at, url` (`url` is the alerts page of the project, `/{slug}/projects/{id}/alerts/?alert={id}`).
 
@@ -857,11 +891,13 @@ everything not `open`) or as `status=open,acknowledged` (exact states of `open`,
 date and time; an alert is listed when it was seen within the range (first seen not after `until`, last seen not
 before `since`).
 
-**Notifications.** Never sent in the request. A new or escalated alert gets `next_notify_at = now`; after the commit
+**Notifications.** Never sent in the request. A new or escalated alert of a level that pushes gets
+`next_notify_at = now` (an info closed at once too: delivery takes open alerts and closed ones with a pending
+notification, which only such an info has); after the commit
 the task `notify_alert(id)` delivers it, and the periodic task `liviere: repeat critical alerts` (every minute, row
 in migration `0012`) delivers whatever is due – the repeats of critical alerts and first notifications whose task
-was lost. Both first **reserve** the alert with one conditional `UPDATE … WHERE id = … AND status = 'open' AND
-next_notify_at <= now`, which moves `next_notify_at` to `now + critical_repeat_minutes` for a critical alert (read
+was lost. Both first **reserve** the alert with one conditional `UPDATE … WHERE id = … AND status IN ('open',
+'closed') AND next_notify_at <= now`, which moves `next_notify_at` to `now + critical_repeat_minutes` for a critical alert (read
 from the settings at that moment, so a changed interval applies from the next repeat) and to NULL otherwise, and
 counts `notify_count`/`last_notified_at`; only the run that changed the row sends. Two overlapping runs therefore
 never notify twice; a worker dying between the reservation and the sending loses that one notification. Acknowledging
@@ -951,12 +987,22 @@ fake of the API with recorded responses).
 **Web.** The alerts page of the project, the settings and the profile switches: _Alerts page_ below. The service
 worker passes `renotify`/`requireInteraction` and tells open tabs `liviere:alerts`.
 
+**Back to `.8`** (alerts without flows, without the e-mail limit and without key scopes). The columns of `0015` are
+`NOT NULL` without a database default, which `.8` does not know: every report and every new settings row would fail
+there (and a rejected insert writes the alert text into the database server's log). So the migration back is
+required, and comes before `APP_RELEASE` changes. On the `.9` image, in this order:
+
+1. close the logs waiting for an acknowledgement (`.8` has no button for an open log):
+   `UPDATE liviere_alerts SET status = 'closed', next_notify_at = NULL WHERE level = 'log' AND status IN ('open', 'acknowledged');`
+2. deactivate scoped keys (_API key scopes_);
+3. `migrate liviere 0012`: removes the flows (`0015`), the e-mail limit (`0014`) and the key scopes (`0013`).
+
+Alerts closed by an acknowledgement stay closed; open info alerts of the `acknowledge` flow are back in the full flow;
+e-mails waiting for a digest are never sent.
+
 **Going back** to images without our code: disable the periodic task first (`liviere: repeat critical alerts`, see
 _Disabling the sync_ above); the tables stay unused. `migrate liviere 0011` on a fork image removes them and the
-periodic task row. Back to `.8` (alerts without the e-mail limit): deactivate scoped keys first (_API key scopes_),
-then `migrate liviere 0012` on a `.9` image removes the e-mail limit (`0014`) and the key scopes (`0013`); `.8`
-itself ignores the extra columns and tables, so the migration may also wait. E-mails waiting for a digest are then
-never sent. To stop alert notifications while staying on a fork image, turn the feature off in the project
+periodic task row. To stop alert notifications while staying on a fork image, turn the feature off in the project
 (disabling the periodic task stops only the repeats).
 
 ### Alerts page (`/:workspace/projects/:id/alerts`)
@@ -980,13 +1026,16 @@ the same keys and that every key the code names exists).
 
 **Access.** Project settings → Features → _Alerts_ (project admins): the switch, the e-mail addresses (checked in the
 browser with the API limits: valid, distinct, at most 20; API errors shown by `code`) with a note that e-mail leaves
-Plane, and "repeat critical alerts every … min" (5–1440, saved when the field loses focus). The page lets in project
+Plane, the flows of info and log (three choices each, the default marked as recommended, a note that warning and
+critical always need an acknowledgement and a resolution and that a change applies to new reports), and "repeat
+critical alerts every … min" (5–1440, saved when the field loses focus). The page lets in project
 admins and members; guests get _No access_ without a request, a project with alerts off (also when they are turned
 off meanwhile: 404 `alerts_disabled`) _not turned on_.
 
-**Menu.** _Alerts_ shows for the projects of `enabled-projects/`, with the count of open info, warning and critical
-alerts (`open_counts`, one request for the workspace). In the sidebar the counter takes the colour of the most serious
-open level (red, yellow, blue); the tabs only take text: "Alerts (3)". A push notification about an alert
+**Menu.** _Alerts_ shows for the projects of `enabled-projects/`, with the count of open alerts of every level
+(`open_counts`, one request for the workspace; a log is open only in a log flow other than `none`). In the sidebar the
+counter takes the colour of the most serious open level (red, yellow, blue; with only logs open, the brand colour,
+because the hook of the counter takes no grey); the tabs only take text: "Alerts (3)". A push notification about an alert
 (`liviere:alerts`, one listener per tab), the focus and every 60 s while the tab is visible refresh it. The project
 row of the sidebar shows a "!" after the name while the project has an open (unacknowledged) critical alert (red) or,
 without one, an open warning (yellow); info and log give none (`projectMarkVariant`). It reads the same
@@ -999,11 +1048,12 @@ URL: `?state=open|closed|all` (default open = `status=open,acknowledged`, closed
 duplicates a shifted offset brings. Empty: "Nothing needs attention" for the default filter, "No alerts" otherwise.
 
 **Card.** Level as a coloured `Badge` and word, title, source, "3 times, last at 10:20", first seen, state with who
-and when, for a critical alert the notifications sent and the next repeat. Times are in the project's time zone (the
+and when, for a critical alert the notifications sent and the next repeat. A closed alert reads "Acknowledged by X, 10:20" when
+a person closed it (the `acknowledge` flow), "Log entry" for a log and "Closed at once" for an info closed at once. Times are in the project's time zone (the
 date is added when not today). Unfolded: the body as plain text with its lines (never HTML) and the e-mail recipients
-_by the current settings_ (the API keeps no record of the addresses reached). Buttons: _Acknowledge_ on open info,
-warning and critical alerts, _Resolved_ on open and acknowledged ones, none on a log; no confirmation (nothing is
-deleted). After an action the card, the list and the menu counter reload without reloading the page; errors show a
+_by the current settings_ (the API keeps no record of the addresses reached). Buttons by the alert's flow: `full` –
+_Acknowledge_ on an open alert, _Resolved_ on an open or acknowledged one; `acknowledge` – _Acknowledge_ on an open
+alert only (it closes it); `none` – none. No confirmation (nothing is deleted). After an action the card, the list and the menu counter reload without reloading the page; errors show a
 text by `code` or the server text.
 
 **Link.** `?alert=<id>` (push and e-mail) unfolds, highlights (4 s) and scrolls to the alert; when the list does not
@@ -1108,5 +1158,6 @@ keys**. Deactivate them first:
 UPDATE api_tokens SET is_active = false WHERE id IN (SELECT api_token_id FROM liviere_api_token_scopes);
 ```
 
-then change `APP_RELEASE`. `migrate liviere 0012` on a fork image removes the table (and with it the knowledge of which
-keys were scoped, so run the `UPDATE` before).
+then `migrate liviere 0012` on the `.9` image, which removes the table (and with it the knowledge of which keys were
+scoped, so run the `UPDATE` before); back to `.8` the migration is required because of the alert flows (_Alerts_,
+"Back to `.8`"). Then change `APP_RELEASE`.

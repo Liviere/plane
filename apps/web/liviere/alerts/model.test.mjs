@@ -4,15 +4,19 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  DEFAULT_FLOWS,
   LEVEL_BADGE,
   MAX_RECIPIENTS,
+  alertFlow,
   applyFilters,
   cardActions,
+  cardStateLine,
   countVariant,
   emailProblem,
   errorKey,
   formatAlertTime,
   groupPushProjects,
+  isAlertFlow,
   linkedAlertId,
   listParams,
   mergePages,
@@ -152,6 +156,65 @@ describe("card actions", () => {
   test("a log has no buttons", () => {
     assert.deepEqual(cardActions({ level: "log", status: "closed" }), []);
     assert.deepEqual(cardActions({ level: "log", status: "open" }), []);
+  });
+});
+
+describe("flows", () => {
+  test("an answer without a flow keeps the behaviour from before flows", () => {
+    assert.equal(alertFlow({ level: "log" }), "none");
+    for (const level of ["info", "warning", "critical"]) assert.equal(alertFlow({ level }), "full");
+    assert.equal(alertFlow({ level: "info", flow: "acknowledge" }), "acknowledge");
+  });
+
+  test("buttons follow the flow, not the level", () => {
+    for (const level of ["log", "info"]) {
+      assert.deepEqual(cardActions({ level, flow: "none", status: "closed" }), []);
+      assert.deepEqual(cardActions({ level, flow: "acknowledge", status: "open" }), ["acknowledge"]);
+      assert.deepEqual(cardActions({ level, flow: "acknowledge", status: "closed" }), []);
+      assert.deepEqual(cardActions({ level, flow: "acknowledge", status: "resolved" }), []);
+      assert.deepEqual(cardActions({ level, flow: "full", status: "open" }), ["acknowledge", "resolve"]);
+      assert.deepEqual(cardActions({ level, flow: "full", status: "acknowledged" }), ["resolve"]);
+    }
+  });
+
+  test("the state line of a closed alert says how it was closed", () => {
+    const acknowledged = { key: "liviere.alerts.card.acknowledged", who: "acknowledged" };
+    assert.deepEqual(
+      cardStateLine({ level: "info", status: "closed", acknowledged_at: "2026-12-11T09:00:00Z" }),
+      acknowledged
+    );
+    assert.deepEqual(
+      cardStateLine({ level: "log", status: "closed", acknowledged_at: "2026-12-11T09:00:00Z" }),
+      acknowledged
+    );
+    assert.deepEqual(cardStateLine({ level: "log", status: "closed", acknowledged_at: null }), {
+      key: "liviere.alerts.card.closed",
+    });
+    assert.deepEqual(cardStateLine({ level: "info", status: "closed", acknowledged_at: null }), {
+      key: "liviere.alerts.card.closed_at_once",
+    });
+    assert.deepEqual(cardStateLine({ level: "warning", status: "acknowledged", acknowledged_at: "x" }), acknowledged);
+    assert.deepEqual(cardStateLine({ level: "warning", status: "resolved", acknowledged_at: null }), {
+      key: "liviere.alerts.card.resolved",
+      who: "resolved",
+    });
+    assert.deepEqual(cardStateLine({ level: "info", status: "open", acknowledged_at: null }), {
+      key: "liviere.alerts.status.open",
+    });
+  });
+
+  test("recommended defaults and the values of the form", () => {
+    assert.deepEqual(DEFAULT_FLOWS, { info: "acknowledge", log: "none" });
+    for (const flow of ["none", "acknowledge", "full"]) assert.equal(isAlertFlow(flow), true);
+    for (const value of ["", "closed", "FULL", null, undefined, 1]) assert.equal(isAlertFlow(value), false);
+  });
+
+  test("open logs count in the badge, without a colour of their own", () => {
+    assert.equal(openTotal({ log: 2, info: 0, warning: 0, critical: 0 }), 2);
+    assert.equal(openTotal({ log: 2, info: 1, warning: 0, critical: 0 }), 3);
+    assert.equal(countVariant({ log: 2, info: 0, warning: 0, critical: 0 }), undefined);
+    assert.equal(countVariant({ log: 2, info: 1, warning: 0, critical: 0 }), "info");
+    assert.equal(projectMarkVariant({ log: 5, info: 1, warning: 0, critical: 0 }), undefined);
   });
 });
 

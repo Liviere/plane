@@ -565,7 +565,8 @@
         "session_required": "Alert potwierdza człowiek w przeglądarce.",
         "conflict": "Alert zmienił się w tym samym czasie. Spróbuj ponownie.",
         "invalid_filter": "Serwer nie przyjął tego filtra.",
-        "generic": "Coś poszło nie tak. Spróbuj ponownie."
+        "generic": "Coś poszło nie tak. Spróbuj ponownie.",
+        "invalid_flow": "Wybierz jedną z podanych opcji."
       },
       "unavailable": {
         "no_access": {
@@ -603,6 +604,19 @@
           "too_many": "Najwyżej {max} adresów."
         },
         "emails_privacy": "E-mail wychodzi poza Plane, więc alert nie może zawierać haseł, kluczy ani danych klientów.",
+        "flows": {
+          "title": "Przyjęcie i naprawa",
+          "description": "Ostrzeżenia i alerty krytyczne zawsze wymagają przyjęcia i naprawy. Zmiana dotyczy nowych zgłoszeń; alerty już otwarte kończą po staremu.",
+          "info_label": "Informacje (niebieskie)",
+          "log_label": "Logi (szare)",
+          "none": "Zamykany od razu",
+          "acknowledge": "Wymaga przyjęcia",
+          "full": "Wymaga przyjęcia i naprawy",
+          "none_hint": "Bez przycisków; informacja nadal wysyła powiadomienie push.",
+          "acknowledge_hint": "„Potwierdź” zamyka alert.",
+          "full_hint": "„Potwierdź”, a potem „Rozwiązane”.",
+          "recommended": "{label} (zalecane)"
+        },
         "repeat_title": "Powtarzaj krytyczne co … min",
         "repeat_description": "Push i e-mail powtarzają się, dopóki ktoś nie potwierdzi albo nie rozwiąże alertu ({min}–{max} min).",
         "open_page": "Otwórz alerty"
@@ -640,6 +654,7 @@
         "acknowledged": "Potwierdzone przez: {name}, {time}",
         "resolved": "Rozwiązane przez: {name}, {time}",
         "closed": "Wpis w logu",
+        "closed_at_once": "Zamknięty od razu",
         "notified": "{count, plural, one {# powiadomienie} few {# powiadomienia} many {# powiadomień} other {# powiadomienia}}",
         "next_repeat": "następne {time}",
         "show_more": "Pokaż szczegóły",
@@ -681,16 +696,16 @@
         "read_only": "Tylko odczyt (GET), bez zmian.",
         "alerts": "Tylko zgłaszanie, odczyt i rozwiązywanie alertów w wybranych projektach."
       },
-      "immutable": "Zakresu nie da się później zmienić. Żeby go zmienić, utwórz nowy klucz.",
-      "projects_required": "Projekty (obowiązkowe): klucz działa tylko w nich",
-      "projects_optional": "Projekty (opcjonalne): bez nich klucz czyta wszystko, co może Twoje konto",
+      "immutable": "Zakresu nie da się później zmienić. Żeby go zmienić, utwórz nowy token.",
+      "projects_required": "Projekty (obowiązkowe): token działa tylko w nich",
+      "projects_optional": "Projekty (opcjonalne): bez nich token czyta wszystko, co może Twoje konto",
       "workspace": "Przestrzeń robocza",
       "loading": "Wczytywanie projektów…",
       "no_projects": "Nie jesteś administratorem ani członkiem żadnego projektu w tej przestrzeni roboczej.",
       "no_pinned_projects": "brak projektów",
       "errors": {
-        "projects_required": "Wybierz co najmniej jeden projekt dla klucza alertów.",
-        "projects_not_allowed": "Pełnego klucza nie można ograniczyć do projektów.",
+        "projects_required": "Wybierz co najmniej jeden projekt dla tokena alertów.",
+        "projects_not_allowed": "Pełnego tokena nie można ograniczyć do projektów.",
         "project_not_found": "Wybrany projekt już nie istnieje w tej przestrzeni roboczej.",
         "not_a_member": "Musisz być administratorem albo członkiem każdego wybranego projektu.",
         "workspace_not_found": "Wybierz przestrzeń roboczą projektów.",

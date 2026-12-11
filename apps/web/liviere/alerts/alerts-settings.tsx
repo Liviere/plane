@@ -6,7 +6,8 @@
 
 // Liviere/plane fork: Project settings → Features → Alerts. Turns alerts on (the item in the project navigation
 // and every endpoint but settings/, 404 alerts_disabled while off), the e-mail addresses of warnings and critical
-// alerts, and how often a critical alert repeats until someone acknowledges or resolves it. Project admins.
+// alerts, the flows of info and log (what they need before they are over), and how often a critical alert repeats
+// until someone acknowledges or resolves it. Project admins.
 
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
@@ -16,6 +17,7 @@ import { mutate } from "swr";
 import { Button } from "@makeplane/propel/components/button";
 import { Input, InputGroup } from "@makeplane/propel/components/input";
 import { InputField } from "@makeplane/propel/components/input-field";
+import { RadioGroupField, RadioGroupFieldOption } from "@makeplane/propel/components/radio-group-field";
 import { Switch } from "@makeplane/propel/components/switch";
 import { Loader } from "@plane/blocks/skeleton";
 import { setToast } from "@plane/blocks/toast";
@@ -25,15 +27,18 @@ import { SettingsControlItem } from "@/components/settings/control-item";
 import { SettingsHeading } from "@/components/settings/heading";
 import { alertsService } from "./alerts.service";
 import {
+  DEFAULT_FLOWS,
   MAX_RECIPIENTS,
   MAX_REPEAT_MINUTES,
   MIN_REPEAT_MINUTES,
   emailProblem,
   errorKey,
+  isAlertFlow,
   normalizeEmail,
   repeatMinutes,
 } from "./model";
-import type { TAlertError, TAlertSettingsChange } from "./types";
+import { ALERT_FLOWS, FLOW_LEVELS } from "./types";
+import type { TAlertError, TAlertFlow, TAlertSettingsChange, TFlowLevel } from "./types";
 import { alertSettingsKey, alertsEnabledProjectsKey, refreshAlerts, useAlertSettings } from "./use-alerts";
 
 type Props = {
@@ -68,6 +73,37 @@ function MinutesInput(props: { value: number; label: string; onSave: (value: num
         />
       </InputGroup>
     </div>
+  );
+}
+
+/** The flow of one level: three choices, the default marked as recommended. */
+function FlowField(props: { level: TFlowLevel; value: TAlertFlow; onSave: (flow: TAlertFlow) => void }) {
+  const { level, value, onSave } = props;
+  const { t } = useTranslation();
+  return (
+    <RadioGroupField<TAlertFlow>
+      name={`liviere_alert_${level}_flow`}
+      label={t(`liviere.alerts.settings.flows.${level}_label`)}
+      size="md"
+      density="compact"
+      value={value}
+      onValueChange={(next) => {
+        if (isAlertFlow(next) && next !== value) onSave(next);
+      }}
+    >
+      {ALERT_FLOWS.map((flow) => (
+        <RadioGroupFieldOption
+          key={flow}
+          value={flow}
+          label={
+            flow === DEFAULT_FLOWS[level]
+              ? t("liviere.alerts.settings.flows.recommended", { label: t(`liviere.alerts.settings.flows.${flow}`) })
+              : t(`liviere.alerts.settings.flows.${flow}`)
+          }
+          description={t(`liviere.alerts.settings.flows.${flow}_hint`)}
+        />
+      ))}
+    </RadioGroupField>
   );
 }
 
@@ -221,6 +257,22 @@ export const ProjectAlertSettings = observer(function ProjectAlertSettings(props
                   </div>
                 </form>
                 <p className="text-caption-md-regular text-tertiary">{t("liviere.alerts.settings.emails_privacy")}</p>
+              </div>
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-body-sm-medium text-primary">{t("liviere.alerts.settings.flows.title")}</h3>
+                  <p className="text-caption-md-regular text-tertiary">
+                    {t("liviere.alerts.settings.flows.description")}
+                  </p>
+                </div>
+                {FLOW_LEVELS.map((level) => (
+                  <FlowField
+                    key={level}
+                    level={level}
+                    value={level === "info" ? settings.info_flow : settings.log_flow}
+                    onSave={(flow) => void saveWithToast(level === "info" ? { info_flow: flow } : { log_flow: flow })}
+                  />
+                ))}
               </div>
               <div className="divide-y divide-subtle">
                 <SettingsControlItem

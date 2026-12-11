@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
-"""Reads of alerts: the filtered list and the counts of open alerts (menu badge)."""
+"""Reads of alerts: the filtered list and the counts of open alerts (menu badge). Every level counts: a log is open
+only when the project's log flow asks for an acknowledgement."""
 
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -10,7 +11,7 @@ from zoneinfo import ZoneInfo
 from django.db.models import Count
 from django.utils.dateparse import parse_date, parse_datetime
 
-from plane.liviere.alerts.rules import LEVELS, OPEN, PUSH_LEVELS, STATUSES, AlertError
+from plane.liviere.alerts.rules import LEVELS, OPEN, STATUSES, AlertError
 from plane.liviere.models import Alert
 
 STATES = ("open", "closed", "all")
@@ -87,14 +88,14 @@ def apply_filters(rows, params, project):
 
 
 def _empty():
-    return {level: 0 for level in PUSH_LEVELS}
+    return {level: 0 for level in LEVELS}
 
 
 def open_counts(project_ids):
-    """{project_id: {"info": n, "warning": n, "critical": n}} of open alerts, one query for all projects."""
+    """{project_id: {"log": n, "info": n, "warning": n, "critical": n}} of open alerts, one query for all projects."""
     counts = {project_id: _empty() for project_id in project_ids}
     rows = (
-        Alert.objects.filter(project_id__in=project_ids, status=OPEN, level__in=PUSH_LEVELS)
+        Alert.objects.filter(project_id__in=project_ids, status=OPEN)
         .values("project_id", "level")
         .annotate(n=Count("id"))
     )

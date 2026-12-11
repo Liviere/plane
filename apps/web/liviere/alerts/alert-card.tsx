@@ -11,7 +11,15 @@ import { Badge } from "@makeplane/propel/components/badge";
 import { Button } from "@makeplane/propel/components/button";
 import { useTranslation } from "@plane/i18n";
 import { cn } from "@plane/utils";
-import { LEVEL_BADGE, cardActions, formatAlertTime, occurrenceParts, recipientsShown, showsNotifyLine } from "./model";
+import {
+  LEVEL_BADGE,
+  cardActions,
+  cardStateLine,
+  formatAlertTime,
+  occurrenceParts,
+  recipientsShown,
+  showsNotifyLine,
+} from "./model";
 import type { TAlertAction } from "./model";
 import type { TAlert, TAlertSettings } from "./types";
 
@@ -37,19 +45,20 @@ export function AlertCard(props: Props) {
   const recipients = recipientsShown(alert, settings);
   const bodyId = `alert-${alert.id}-details`;
 
+  // "Acknowledged by X, 10:20" also for an alert a person closed (the "acknowledge" flow)
+  const state = cardStateLine(alert);
   let stateLine: string;
-  if (alert.status === "acknowledged")
-    stateLine = t("liviere.alerts.card.acknowledged", {
+  if ("who" in state && state.who === "acknowledged")
+    stateLine = t(state.key, {
       name: alert.acknowledged_by?.display_name ?? someone,
       time: time(alert.acknowledged_at),
     });
-  else if (alert.status === "resolved")
-    stateLine = t("liviere.alerts.card.resolved", {
+  else if ("who" in state)
+    stateLine = t(state.key, {
       name: alert.resolved_by?.display_name ?? someone,
       time: time(alert.resolved_at),
     });
-  else if (alert.status === "closed") stateLine = t("liviere.alerts.card.closed");
-  else stateLine = t("liviere.alerts.status.open");
+  else stateLine = t(state.key);
 
   return (
     <article

@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ALERT_LEVELS, ALERT_STATUSES } from "./types.ts";
+import { ALERT_FLOWS, ALERT_LEVELS, ALERT_STATUSES, FLOW_LEVELS } from "./types.ts";
 import { CARD_ACTIONS, ERROR_CODES_WITH_TEXT, STATE_FILTERS } from "./model.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -57,6 +57,11 @@ test("keys built from values exist", () => {
     actions: CARD_ACTIONS,
     done: CARD_ACTIONS,
     "settings.email_problems": ["required", "invalid", "too_long", "duplicate", "too_many"],
+    "settings.flows": [
+      ...ALERT_FLOWS,
+      ...ALERT_FLOWS.map((flow) => `${flow}_hint`),
+      ...FLOW_LEVELS.map((level) => `${level}_label`),
+    ],
     "unavailable.no_access": ["title", "description"],
     "unavailable.disabled": ["title", "description"],
     "unavailable.error": ["title", "description"],
