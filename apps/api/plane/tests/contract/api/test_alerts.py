@@ -133,6 +133,8 @@ class TestSettingsAndSwitch:
             "enabled": False,
             "email_recipients": [],
             "critical_repeat_minutes": 60,
+            "log_flow": "none",
+            "info_flow": "acknowledge",
         }
         assert session.get(_app(project)).json()["code"] == "alerts_disabled"
 
@@ -148,6 +150,8 @@ class TestSettingsAndSwitch:
             "enabled": True,
             "email_recipients": ["ops@example.com", "team@example.com"],
             "critical_repeat_minutes": 60,
+            "log_flow": "none",
+            "info_flow": "acknowledge",
         }
         # The API key reads the settings but cannot change them (it could add an address of its own)
         assert key.patch(_v1(project, "settings/"), {"enabled": False}, format="json").status_code == 405
@@ -247,9 +251,10 @@ class TestReport:
         body = response.json()
         assert body["result"] == "created"
         alert = body["alert"]
-        assert {k: alert[k] for k in ("level", "status", "title", "body", "source", "key", "occurrences")} == {
+        assert {k: alert[k] for k in ("level", "status", "flow", "title", "body", "source", "key", "occurrences")} == {
             "level": "critical",
             "status": "open",
+            "flow": "full",
             "title": "Backup failed",
             "body": SECRET,
             "source": "backup-script",
@@ -472,6 +477,7 @@ class TestRepeatKey:
             project=project,
             level="warning",
             status="open",
+            flow="full",
             title="Disk almost full",
             key="disk-root",
             first_seen_at=datetime(2026, 12, 9, tzinfo=dt_timezone.utc),
@@ -673,7 +679,7 @@ class TestList:
     @pytest.mark.django_db
     def test_counts_of_open_alerts(self, key, session, project):
         self._seed(key, project)
-        expected = {"info": 0, "warning": 1, "critical": 1, "total": 2}
+        expected = {"log": 0, "info": 0, "warning": 1, "critical": 1, "total": 2}
         assert key.get(_v1(project, "counts/")).json() == expected
         assert session.get(_app(project, "counts/")).json() == expected
 
@@ -690,7 +696,7 @@ class TestList:
         assert response.status_code == 200
         assert response.json() == {
             "project_ids": [str(project.id)],
-            "open_counts": {str(project.id): {"info": 0, "warning": 0, "critical": 1}},
+            "open_counts": {str(project.id): {"log": 0, "info": 0, "warning": 0, "critical": 1}},
         }
 
 

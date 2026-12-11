@@ -274,6 +274,7 @@ class TestOverlappingRuns:
                 project=project,
                 level="warning",
                 status="open",
+                flow="full",
                 title=_title(number),
                 first_seen_at=now,
                 last_seen_at=now,

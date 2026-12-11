@@ -4,8 +4,10 @@
 
 """When alerts notify: one reservation for the first notification and every repeat.
 
-An open alert with `next_notify_at <= now` is due. Before anything is sent, `reserve()` claims it with a
-conditional UPDATE (`WHERE id = … AND status = 'open' AND next_notify_at <= now AND level = …`) that moves
+An open alert with `next_notify_at <= now` is due, and so is an info of the "none" flow, closed from the start but
+pushed once (rules.NOTIFIABLE_STATUSES; acknowledging and resolving clear `next_notify_at`, so a pending notification
+only exists on those). Before anything is sent, `reserve()` claims it with a conditional UPDATE
+(`WHERE id = … AND status IN ('open', 'closed') AND next_notify_at <= now AND level = …`) that moves
 `next_notify_at` on: to `now + critical_repeat_minutes` for a critical alert (the interval read from the settings
 now, so a changed interval applies from the next repeat), to NULL for info and warning (one notification). Only
 the run that changed the row sends, so the task queued after the commit and the periodic task, or two overlapping
@@ -26,7 +28,7 @@ from datetime import timedelta
 from django.db.models import F
 from django.utils import timezone
 
-from plane.liviere.alerts.rules import CRITICAL, OPEN
+from plane.liviere.alerts.rules import CRITICAL, NOTIFIABLE_STATUSES
 from plane.liviere.models import Alert, AlertSettings
 
 logger = logging.getLogger("plane.worker")
@@ -43,28 +45,29 @@ def _deliverable(alert):
 def reserve(alert_id, now=None):
     """The alert, re-read after this run claimed its notification; None when it is not due (any more)."""
     now = now or timezone.now()
-    alert = Alert.objects.filter(pk=alert_id, status=OPEN).select_related("project").first()
+    alert = Alert.objects.filter(pk=alert_id, status__in=NOTIFIABLE_STATUSES).select_related("project").first()
     if alert is None or alert.next_notify_at is None or alert.next_notify_at > now or not _deliverable(alert):
         return None
     obj = AlertSettings.objects.filter(project_id=alert.project_id, enabled=True).first()
     if obj is None:
         return None
     next_at = now + timedelta(minutes=obj.critical_repeat_minutes) if alert.level == CRITICAL else None
-    claimed = Alert.objects.filter(pk=alert_id, status=OPEN, level=alert.level, next_notify_at__lte=now).update(
-        next_notify_at=next_at, notify_count=F("notify_count") + 1, last_notified_at=now
-    )
+    claimed = Alert.objects.filter(
+        pk=alert_id, status__in=NOTIFIABLE_STATUSES, level=alert.level, next_notify_at__lte=now
+    ).update(next_notify_at=next_at, notify_count=F("notify_count") + 1, last_notified_at=now)
     if claimed != 1:
         return None
     return Alert.objects.select_related("project__workspace").get(pk=alert_id)
 
 
 def due_ids(now=None):
-    """Ids of open alerts whose notification is due, in projects with the feature on, oldest first."""
+    """Ids of alerts whose notification is due (open, or an info closed at once), in projects with the feature on,
+    oldest first."""
     now = now or timezone.now()
     enabled = AlertSettings.objects.filter(enabled=True).values("project_id")
     return list(
         Alert.objects.filter(
-            status=OPEN,
+            status__in=NOTIFIABLE_STATUSES,
             next_notify_at__lte=now,
             project_id__in=enabled,
             project__archived_at__isnull=True,

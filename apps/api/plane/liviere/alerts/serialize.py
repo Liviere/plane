@@ -24,6 +24,7 @@ def serialize_alert(alert, slug):
         "project_id": str(alert.project_id),
         "level": alert.level,
         "status": alert.status,
+        "flow": alert.flow,
         "title": alert.title,
         "body": alert.body,
         "source": alert.source,

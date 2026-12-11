@@ -11,7 +11,7 @@ from django.db import models
 
 # Module imports
 from plane.liviere.activity.kinds import DEFAULT_KINDS
-from plane.liviere.alerts.rules import KEY_HOLDING_STATUSES
+from plane.liviere.alerts.rules import DEFAULT_FLOWS, FLOWS, INFO, KEY_HOLDING_STATUSES, LOG
 
 
 def default_activity_kinds():
@@ -423,11 +423,22 @@ class AlertSettings(models.Model):
     # Lower-case addresses, distinct; an alert may choose a subset (Alert.email_to), never another address
     email_recipients = models.JSONField(default=list)
     critical_repeat_minutes = models.PositiveSmallIntegerField(default=60)
+    # The flows of new log and info alerts (rules.FLOWS); warning and critical always have the full flow
+    log_flow = models.CharField(max_length=12, default=DEFAULT_FLOWS[LOG])
+    info_flow = models.CharField(max_length=12, default=DEFAULT_FLOWS[INFO])
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
 
     class Meta:
         db_table = "liviere_alert_settings"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(log_flow__in=list(FLOWS)), name="liviere_alert_settings_log_flow"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(info_flow__in=list(FLOWS)), name="liviere_alert_settings_info_flow"
+            ),
+        ]
 
 
 class Alert(models.Model):
@@ -443,6 +454,9 @@ class Alert(models.Model):
     project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="+")
     level = models.CharField(max_length=10)
     status = models.CharField(max_length=15)
+    # The flow chosen when the alert was created (rules.FLOWS; escalation recomputes it): which buttons it has and
+    # whether "Acknowledge" closes it. No default: every writer sets it.
+    flow = models.CharField(max_length=12)
     title = models.CharField(max_length=200)
     body = models.TextField(blank=True, default="")
     source = models.CharField(max_length=100, null=True)
@@ -489,7 +503,8 @@ class Alert(models.Model):
                 fields=["project", "key"],
                 name="liviere_alert_holding_key",
                 condition=models.Q(key__isnull=False, status__in=list(KEY_HOLDING_STATUSES)),
-            )
+            ),
+            models.CheckConstraint(condition=models.Q(flow__in=list(FLOWS)), name="liviere_alert_flow_known"),
         ]
 
 
