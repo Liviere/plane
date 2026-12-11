@@ -1066,6 +1066,18 @@ private in `api_activity_logs` (`plane/liviere/search/privacy.py`).
 characters) – also for full keys – unless the label is upstream's random default (32 hex characters). Name keys after
 the service (`backup-script`).
 
+**Web** (Profile → API keys, `/settings/profile/api-tokens`). The _Create API key_ dialog asks for the scope (Full
+by default, Read only, Alerts; the note says the scope cannot be changed later and a new key is the way to change it).
+For Read only and Alerts it lists the projects the person is an admin or member of (`project-choices/`; a workspace
+picker when there is more than one workspace, all chosen projects from one workspace); Alerts needs at least one,
+Read only without any reads everything the account can. The key is created through `POST users/me/liviere/api-tokens/`
+and shown once, as upstream. The list of keys has a _Scope_ column: Full for a key without a scope, otherwise the scope
+and the identifiers of its pinned projects. Code: `apps/web/liviere/api-token-scopes/` (`model.ts` the logic without
+React, the service, data hooks, `scope-fields.tsx`, `scope-badge.tsx`), i18n `liviere.api_token_scopes.*`. Hook points
+in official files: the fields and the payload in `components/api-token/modal/form.tsx`, the service in
+`components/api-token/modal/create-token-modal.tsx`, the column in `components/api-token/tokens-table.tsx`. Tests:
+`node --test apps/web/liviere/api-token-scopes/*.test.mjs`.
+
 **Deleting a key** (Profile → API keys) is upstream's soft delete: the key stops authenticating at once; its scope row
 goes away with the key's row (`CASCADE`) when it is finally removed.
 

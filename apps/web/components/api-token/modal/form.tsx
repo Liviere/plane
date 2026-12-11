@@ -29,6 +29,9 @@ import type { IApiToken } from "@plane/types";
 import { renderFormattedDate, renderFormattedTime } from "@plane/utils";
 // hooks
 import { useUserProfile } from "@/hooks/store/user";
+// Liviere/plane fork: the scope of the new key (apps/web/liviere/api-token-scopes)
+import { TokenScopeFields } from "@/liviere/api-token-scopes/scope-fields";
+import { useTokenScopeDraft } from "@/liviere/api-token-scopes/use-token-scopes";
 // helpers
 type Props = {
   handleClose: () => void;
@@ -103,6 +106,7 @@ export function CreateApiTokenForm(props: Props) {
   const { t } = useTranslation();
   // store hooks
   const { data: userProfile } = useUserProfile();
+  const scopeDraft = useTokenScopeDraft(); // Liviere/plane fork
 
   const handleFormSubmit = async (data: IApiToken) => {
     // if never expires is toggled off, and the user has not selected a custom date or a predefined date, show an error
@@ -112,10 +116,12 @@ export function CreateApiTokenForm(props: Props) {
         title: "Error!",
         message: "Please select an expiration date.",
       });
+    if (!scopeDraft.validate()) return; // Liviere/plane fork: e.g. an alerts key without projects
 
     const payload: Partial<IApiToken> = {
       label: data.label,
       description: data.description,
+      ...scopeDraft.payload(), // Liviere/plane fork: scope, workspace_slug, project_ids
     };
 
     // if never expires is toggled on, set expired_at to null
@@ -132,6 +138,7 @@ export function CreateApiTokenForm(props: Props) {
 
     await onSubmit(payload).then(() => {
       reset(defaultValues);
+      scopeDraft.reset(); // Liviere/plane fork
       return setCustomDate(null);
     });
   };
@@ -194,6 +201,8 @@ export function CreateApiTokenForm(props: Props) {
                 />
               )}
             />
+            {/* Liviere/plane fork: scope and projects of the key */}
+            <TokenScopeFields state={scopeDraft} />
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Controller

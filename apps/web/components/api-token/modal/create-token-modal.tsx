@@ -9,7 +9,6 @@ import { mutate } from "swr";
 // plane imports
 import { Dialog, DialogContent } from "@makeplane/propel/components/dialog";
 import { setToast } from "@plane/blocks/toast";
-import { APITokenService } from "@plane/services";
 import type { IApiToken } from "@plane/types";
 import { renderFormattedDate, csvDownload } from "@plane/utils";
 // constants
@@ -17,14 +16,14 @@ import { API_TOKENS_LIST } from "@plane/constants";
 // local imports
 import { CreateApiTokenForm } from "./form";
 import { GeneratedTokenDetails } from "./generated-token-details";
+// Liviere/plane fork: keys are created through the fork's endpoint, which also stores the scope
+import { apiTokenScopesService } from "@/liviere/api-token-scopes/api-token-scopes.service";
+import { refreshApiTokenScopes } from "@/liviere/api-token-scopes/use-token-scopes";
 
 type Props = {
   isOpen: boolean;
   onClose: () => void;
 };
-
-// services
-const apiTokenService = new APITokenService();
 
 export function CreateApiTokenModal(props: Props) {
   const { isOpen, onClose } = props;
@@ -54,9 +53,10 @@ export function CreateApiTokenModal(props: Props) {
 
   const handleCreateToken = async (data: Partial<IApiToken>) => {
     // make the request to generate the token
-    await apiTokenService
+    await apiTokenScopesService // Liviere/plane fork (upstream: new APITokenService() from @plane/services)
       .create(data)
       .then((res) => {
+        void refreshApiTokenScopes(); // Liviere/plane fork
         setGeneratedToken(res);
         downloadSecretKey(res);
 
