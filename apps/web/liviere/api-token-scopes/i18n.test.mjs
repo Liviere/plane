@@ -60,3 +60,21 @@ test("keys built from values exist", () => {
     []
   );
 });
+
+test("the texts say token, as the dialog of Plane does", () => {
+  const texts = (language) => {
+    const values = [];
+    const walk = (node) =>
+      Object.values(node).forEach((value) => (typeof value === "string" ? values.push(value) : walk(value)));
+    walk(load(language).liviere.api_token_scopes);
+    return values;
+  };
+  assert.deepEqual(
+    texts("pl").filter((text) => /klucz/i.test(text)),
+    []
+  );
+  assert.deepEqual(
+    texts("en").filter((text) => /\bkeys?\b/i.test(text)),
+    []
+  );
+});
