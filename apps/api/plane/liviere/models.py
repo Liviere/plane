@@ -462,6 +462,10 @@ class Alert(models.Model):
     notify_count = models.PositiveIntegerField(default=0)
     last_notified_at = models.DateTimeField(null=True)
     next_notify_at = models.DateTimeField(null=True)
+    # The API key that reported (or escalated) it, NULL from the browser: its budget of e-mails (alerts/email_limit.py)
+    api_token_id = models.UUIDField(null=True)
+    # Set while its e-mail waits for the digest because the e-mail limit was reached
+    email_deferred_at = models.DateTimeField(null=True)
 
     class Meta:
         db_table = "liviere_alerts"
@@ -473,6 +477,11 @@ class Alert(models.Model):
                 name="liviere_alert_due",
                 condition=models.Q(next_notify_at__isnull=False),
             ),
+            models.Index(
+                fields=["project", "email_deferred_at"],
+                name="liviere_alert_email_deferred",
+                condition=models.Q(email_deferred_at__isnull=False),
+            ),
         ]
         constraints = [
             # One alert per key among those holding it (rules.KEY_HOLDING_STATUSES)
@@ -482,6 +491,26 @@ class Alert(models.Model):
                 condition=models.Q(key__isnull=False, status__in=list(KEY_HOLDING_STATUSES)),
             )
         ]
+
+
+class AlertEmailSend(models.Model):
+    """One alert e-mail sent (to all its addresses) or one digest, for the rolling window of the e-mail limit
+    (plane/liviere/alerts/email_limit.py). Rows older than the window are removed by the periodic task."""
+
+    ALERT = "alert"
+    DIGEST = "digest"
+
+    id = models.BigAutoField(primary_key=True)
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="+")
+    # The budget: the API key of the alerts, NULL for alerts from the browser
+    api_token_id = models.UUIDField(null=True)
+    alert = models.ForeignKey(Alert, on_delete=models.SET_NULL, null=True, related_name="+")
+    kind = models.CharField(max_length=10)
+    sent_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "liviere_alert_email_sends"
+        indexes = [models.Index(fields=["project", "sent_at"], name="liviere_alert_send_window")]
 
 
 class AlertPushOptOut(models.Model):

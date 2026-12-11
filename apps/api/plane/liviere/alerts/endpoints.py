@@ -81,8 +81,8 @@ class AlertHandlers:
     def create_alert(self, request, slug, project_id):
         def handler(ctx):
             if self.alert_channel == "api":
-                # A report without a source takes the label of the API key that sent it
-                _, ctx.default_source = token_identity(request)
+                # A report without a source takes the label of the API key that sent it; the key is its e-mail budget
+                ctx.api_token_id, ctx.default_source = token_identity(request)
             result, alert = services.report(ctx, request.data)
             code = status.HTTP_201_CREATED if result == "created" else status.HTTP_200_OK
             return Response({"result": result, "alert": self._fresh(ctx, alert)}, status=code)

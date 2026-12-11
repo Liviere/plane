@@ -785,13 +785,14 @@ feature on separately.
 
 Code: `apps/api/plane/liviere/alerts/` (`rules.py` levels, states and field checks, `services.py` writes,
 `queries.py` filters and counts, `delivery.py` when notifications are due, `notify.py` push and e-mail,
-`messages.py` texts, `serialize.py`, `endpoints.py` handlers shared by both trees, `routes.py`),
-`liviere/app/alerts.py` and `liviere/api/alerts.py` (views), the e-mail templates
-`plane/liviere/templates/liviere/alerts/alert.{html,txt}`, `liviere/models.py`, migration `0012` (tables
-`liviere_alert_settings`, `liviere_alerts`, `liviere_alert_push_opt_outs` and the periodic task row), tasks
+`email_limit.py` the limit of e-mails, `messages.py` texts, `serialize.py`, `endpoints.py` handlers shared by both
+trees, `routes.py`), `liviere/app/alerts.py` and `liviere/api/alerts.py` (views), the e-mail templates
+`plane/liviere/templates/liviere/alerts/{alert,digest}.{html,txt}`, `liviere/models.py`, migrations `0012` (tables
+`liviere_alert_settings`, `liviere_alerts`, `liviere_alert_push_opt_outs` and the periodic task row) and `0014`
+(the e-mail limit: `api_token_id` and `email_deferred_at` of `liviere_alerts`, table `liviere_alert_email_sends`), tasks
 `plane.liviere.tasks.notify_alert` and `repeat_alert_notifications`, and `kind: "alert"` in the service worker
 `apps/web/public/liviere/push-sw.js`. Tests: `plane/tests/contract/api/test_alerts.py`,
-`plane/tests/contract/app/test_alert_notifications.py`.
+`plane/tests/contract/app/test_alert_notifications.py`, `plane/tests/contract/app/test_alert_email_limit.py`.
 
 **No passwords, tokens or customer data in alerts.** The title and body go out by e-mail (outside the server) and
 through the browsers' push services; write what happened and where to look, not the secret itself.
@@ -884,6 +885,19 @@ by their type only: alert text never reaches the logs, and the alert routes are 
   reminder number, the body and a link built from `WEB_URL` (`APP_BASE_URL` as a fallback; without both, no link).
   Polish when the address belongs to a Plane account with a Polish profile. An SMTP error is logged by its type and
   stops neither push nor the other addresses.
+- **E-mail limit** (`email_limit.py`, constants in the code, no setting): in a rolling window of 60 minutes at most
+  **20 alert e-mails per budget** and **60 per project**. One alert e-mail counts once however many addresses it goes
+  to, first e-mails and repeats of critical alerts alike. A budget is the API key that reported (or escalated) the
+  alert, or the browser for alerts reported there, so a leaked key flooding a project cannot hold back the e-mails of
+  the other services. Over the limit the alert is stored and pushed as usual, but its e-mail waits
+  (`email_deferred_at`); while a budget has an open alert waiting, its new e-mails wait too. The periodic task sends
+  one **digest** per waiting budget as soon as the window has room for it (it counts as one e-mail): subject
+  `[DIGEST] DEMO: 3 alerts`, to each address only the alerts meant for it, with level, time and a link per alert, at
+  most 50 listed and "and N more". An alert acknowledged, resolved or closed while it waited is left out (nothing is
+  sent when none is left); a waiting critical alert that keeps repeating is one entry. The decision takes the lock of
+  the project's settings row for a few queries only (SMTP runs after the commit), so two overlapping runs send a
+  digest once and the count never goes over the limit. Send rows older than 2 hours are removed by the same task.
+  While the feature is off or the project is archived, digests wait. Push is never limited.
 
 **`liviere/tools/plane-alert`** – the command-line client for scripts and agents (Python standard library only, the
 same configuration as `plane-log`: `~/.config/plane-mcp/env` or `$PLANE_LOG_ENV`, variables in the environment
@@ -939,7 +953,10 @@ worker passes `renotify`/`requireInteraction` and tells open tabs `liviere:alert
 
 **Going back** to images without our code: disable the periodic task first (`liviere: repeat critical alerts`, see
 _Disabling the sync_ above); the tables stay unused. `migrate liviere 0011` on a fork image removes them and the
-periodic task row. To stop alert notifications while staying on a fork image, turn the feature off in the project
+periodic task row. Back to `.8` (alerts without the e-mail limit): deactivate scoped keys first (_API key scopes_),
+then `migrate liviere 0012` on a `.9` image removes the e-mail limit (`0014`) and the key scopes (`0013`); `.8`
+itself ignores the extra columns and tables, so the migration may also wait. E-mails waiting for a digest are then
+never sent. To stop alert notifications while staying on a fork image, turn the feature off in the project
 (disabling the periodic task stops only the repeats).
 
 ### Alerts page (`/:workspace/projects/:id/alerts`)

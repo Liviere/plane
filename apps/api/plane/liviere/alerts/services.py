@@ -61,6 +61,8 @@ class Context:
     now: datetime = field(default_factory=timezone.now)
     # Source of a report sent without one: the label of the API key (plane/liviere/api_scopes/enforce.py)
     default_source: str | None = None
+    # The API key that sent the report (None from the browser): the budget of its e-mails (email_limit.py)
+    api_token_id: object = None
 
 
 # Settings
@@ -127,6 +129,7 @@ def _insert(ctx, fields):
         source=fields["source"],
         key=fields["key"],
         email_to=fields["email_to"],
+        api_token_id=ctx.api_token_id,
         created_by=ctx.user,
         first_seen_at=ctx.now,
         last_seen_at=ctx.now,
@@ -144,6 +147,8 @@ def _merge(ctx, alert, fields):
         return BUMPED
     for name in ("level", "title", "body", "source", "email_to"):
         setattr(alert, name, fields[name])
+    # The escalation notifies anew: from the budget of the key that escalated it
+    alert.api_token_id = ctx.api_token_id
     alert.status = OPEN
     alert.acknowledged_by = None
     alert.acknowledged_at = None
@@ -154,6 +159,7 @@ def _merge(ctx, alert, fields):
         "body",
         "source",
         "email_to",
+        "api_token_id",
         "status",
         "acknowledged_by",
         "acknowledged_at",

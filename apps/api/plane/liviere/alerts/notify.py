@@ -15,6 +15,9 @@ E-mail (warning and critical): the instance's SMTP configuration, as the passwor
 addresses of the project's settings, or the alert's subset of them still in the settings – so no address sees the
 others and each gets its language (Polish when the address belongs to a Plane account with a Polish profile).
 An SMTP error is logged by its type only (its text could quote the alert) and never stops push or other addresses.
+
+E-mail is limited (plane/liviere/alerts/email_limit.py): send_email asks `claim` just before connecting, and an
+e-mail over the limit waits for the digest (send_digest), one message per address listing the alerts meant for it.
 """
 
 import logging
@@ -29,6 +32,7 @@ from plane.app.permissions import ROLE
 from plane.db.models import Profile, ProjectMember, User
 from plane.license.utils.instance_value import get_email_configuration
 from plane.liviere.alerts import messages
+from plane.liviere.alerts.email_limit import DIGEST_MAX_ITEMS
 from plane.liviere.alerts.rules import CRITICAL, EMAIL_LEVELS
 from plane.liviere.alerts.serialize import alert_path
 from plane.liviere.models import AlertPushOptOut, AlertSettings, PushSubscription
@@ -149,16 +153,10 @@ def _log_email_failure(e):
     logger.warning("liviere alerts: e-mail failed: %s", type(e).__name__)
 
 
-def send_email(alert):
-    """Returns the number of messages sent (0 for info and log, without addresses or without an SMTP host)."""
-    if alert.level not in EMAIL_LEVELS:
-        return 0
-    addresses = email_addresses(alert)
-    if not addresses:
-        return 0
-    host, user, password, port, use_tls, use_ssl, sender = get_email_configuration()
-    if not host:
-        return 0
+def _deliver(config, addresses, build):
+    """Sends `build(address, lang, sender, connection)` to every address over one SMTP connection; returns the number
+    of messages sent."""
+    host, user, password, port, use_tls, use_ssl, sender = config
     try:
         connection = get_connection(
             host=host,
@@ -177,7 +175,7 @@ def send_email(alert):
     try:
         for address in addresses:
             try:
-                sent += email_message(alert, address, languages[address], sender, connection).send()
+                sent += build(address, languages[address], sender, connection).send()
             except Exception as e:
                 _log_email_failure(e)
     finally:
@@ -186,3 +184,87 @@ def send_email(alert):
         except Exception as e:
             _log_email_failure(e)
     return sent
+
+
+def send_email(alert, claim=None):
+    """Returns the number of messages sent (0 for info and log, without addresses or without an SMTP host, and when
+    `claim()` – the e-mail limit – says the e-mail has to wait)."""
+    if alert.level not in EMAIL_LEVELS:
+        return 0
+    addresses = email_addresses(alert)
+    if not addresses:
+        return 0
+    config = get_email_configuration()
+    if not config[0]:
+        return 0
+    if claim is not None and not claim():
+        return 0
+    return _deliver(config, addresses, lambda *args: email_message(alert, *args))
+
+
+# Digest of the e-mails held back by the limit
+
+
+def digest_context(project, alerts, lang):
+    tz_name = project.timezone or "UTC"
+    zone = ZoneInfo(tz_name)
+    root = base_url()
+    shown = alerts[:DIGEST_MAX_ITEMS]
+    return {
+        "texts": messages.TEXTS[lang],
+        "digest": messages.DIGEST_TEXTS[lang],
+        "lang": lang,
+        "project_name": project.name,
+        "project_identifier": project.identifier,
+        "count": len(alerts),
+        "items": [
+            {
+                "level_name": messages.level_name(alert.level, lang),
+                "colour": messages.LEVEL_COLOURS[alert.level],
+                "title": alert.title,
+                "time": f"{alert.last_seen_at.astimezone(zone):%Y-%m-%d %H:%M}",
+                "link": f"{root}{alert_path(project.workspace.slug, project.id, alert.id)}" if root else None,
+            }
+            for alert in shown
+        ],
+        "more_text": messages.DIGEST_TEXTS[lang]["more"].format(more=len(alerts) - len(shown))
+        if len(alerts) > len(shown)
+        else None,
+        "time_zone": tz_name,
+        "page": f"{root}/{project.workspace.slug}/projects/{project.id}/alerts/" if root else None,
+    }
+
+
+def digest_message(project, alerts, address, lang, sender, connection):
+    context = digest_context(project, alerts, lang)
+    message = EmailMultiAlternatives(
+        subject=messages.digest_subject(project.identifier, len(alerts), lang),
+        body=render_to_string("liviere/alerts/digest.txt", context),
+        from_email=sender,
+        to=[address],
+        connection=connection,
+    )
+    message.attach_alternative(render_to_string("liviere/alerts/digest.html", context), "text/html")
+    return message
+
+
+def send_digest(alerts):
+    """One message per address with the alerts meant for it (their `email_to` still in the settings), newest last.
+    Returns the number of messages sent."""
+    config = get_email_configuration()
+    if not alerts or not config[0]:
+        return 0
+    project = alerts[0].project
+    per_address = {}
+    for alert in alerts:
+        if alert.level not in EMAIL_LEVELS:
+            continue
+        for address in email_addresses(alert):
+            per_address.setdefault(address, []).append(alert)
+    if not per_address:
+        return 0
+    return _deliver(
+        config,
+        list(per_address),
+        lambda address, *args: digest_message(project, per_address[address], address, *args),
+    )

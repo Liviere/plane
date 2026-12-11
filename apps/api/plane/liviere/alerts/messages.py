@@ -40,6 +40,26 @@ TEXTS = {
 }
 
 
+# The digest of e-mails held back by the limit (plane/liviere/alerts/email_limit.py)
+DIGEST_TEXTS = {
+    "en": {
+        "heading": "Alerts held back by the e-mail limit",
+        "intro": "These alerts went past the limit of alert e-mails of the project, so they are sent together. "
+        "They are still open.",
+        "more": "and {more} more",
+        "open_page": "Open the alerts of the project",
+        "times_in": "Times in",
+    },
+    "pl": {
+        "heading": "Alerty wstrzymane przez limit e-maili",
+        "intro": "Te alerty przekroczyły limit e-maili alertowych projektu, więc przychodzą razem. Nadal są otwarte.",
+        "more": "i {more} więcej",
+        "open_page": "Otwórz alerty projektu",
+        "times_in": "Czas w strefie",
+    },
+}
+
+
 def language(value):
     return "pl" if is_polish(value) else "en"
 
@@ -54,3 +74,17 @@ def push_title(identifier, level, title, lang):
 
 def email_subject(identifier, level, title):
     return f"[{level.upper()}] {identifier}: {title}"
+
+
+def digest_subject(identifier, count, lang):
+    """The prefix stays English in both languages, for mail filters, like the level prefix of alert e-mails."""
+    noun = ("alert" if count == 1 else "alerts") if lang == "en" else _polish_alerts(count)
+    return f"[DIGEST] {identifier}: {count} {noun}"
+
+
+def _polish_alerts(count):
+    if count == 1:
+        return "alert"
+    if count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14):
+        return "alerty"
+    return "alertów"
