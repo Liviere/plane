@@ -896,7 +896,7 @@ by their type only: alert text never reaches the logs, and the alert routes are 
   most 50 listed and "and N more". An alert acknowledged, resolved or closed while it waited is left out (nothing is
   sent when none is left); a waiting critical alert that keeps repeating is one entry. The decision takes the lock of
   the project's settings row for a few queries only (SMTP runs after the commit), so two overlapping runs send a
-  digest once and the count never goes over the limit. Send rows older than 2 hours are removed by the same task.
+  digest once and the count never goes over the limit. As with single notifications, a worker dying between claiming a digest and sending it loses that digest, i.e. the e-mails of all its alerts (they stay open on the alerts page). Send rows older than 2 hours are removed by the same task.
   While the feature is off or the project is archived, digests wait. Push is never limited.
 
 **`liviere/tools/plane-alert`** – the command-line client for scripts and agents (Python standard library only, the
