@@ -903,7 +903,10 @@ plane-alert resolve -p DEMO --id 17
 `add` prints `created #17 critical: Backup failed`, `bumped #17 (3 reports, open)` or `escalated #17 to critical`;
 `list` one line per alert (`#17  CRITICAL  open  2026-12-09 03:10  ×3  [backup]  Backup failed  (backup-script)`,
 time in the project's time zone) and `N of TOTAL`. Errors go to standard error with exit code 1, e.g.
-`Alerts are not enabled in project DEMO (a project admin turns them on in the project settings)`. Tests:
+`Alerts are not enabled in project DEMO (a project admin turns them on in the project settings)`. A key refused by its scope or pin (_API key scopes_) gets `This API key does not allow this operation (its scope is
+limited; see Profile → API keys)` or `This API key has no access to project DEMO (it is limited to other projects)`; a
+pinned key lists only its own projects, so `-p` with another project of the workspace says `Project OTHER not found
+(projects of this key: DEMO)`. Tests:
 `python3 -m unittest liviere/tools/test_plane_alert.py`. Install like `plane-log`, as a copy of the file in
 `~/.local/bin`.
 

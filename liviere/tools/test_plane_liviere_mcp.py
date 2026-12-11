@@ -25,7 +25,7 @@ HERE = Path(__file__).parent
 SCRIPT = HERE / "plane-liviere-mcp"
 
 sys.path.insert(0, str(HERE))
-from test_plane_alert import DISABLED, PROJECT, FakePlane, alert  # noqa: E402
+from test_plane_alert import DISABLED, PROJECT, SCOPE_DENIED, FakePlane, alert  # noqa: E402
 
 loader = importlib.machinery.SourceFileLoader("plane_liviere_mcp", str(SCRIPT))
 spec = importlib.util.spec_from_loader("plane_liviere_mcp", loader)
@@ -47,6 +47,7 @@ class FakePlaneMixin:
     def setUp(self):
         FakePlane.requests = []
         FakePlane.responses = []
+        FakePlane.projects_response = None
         self.env = {
             "PLANE_API_KEY": "plane_api_test",
             "PLANE_WORKSPACE_SLUG": "acme",
@@ -179,6 +180,20 @@ class StdioTest(FakePlaneMixin, unittest.TestCase):
         result = response["result"]
         self.assertTrue(result["isError"])
         self.assertIn("Alerts are not enabled in project DEMO", result["content"][0]["text"])
+
+    def test_scope_refusal_is_a_tool_error(self):
+        FakePlane.responses = [(403, SCOPE_DENIED)]
+        (response,) = self.exchange(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "alert_create", "arguments": {"project": "DEMO", "level": "info", "title": "T"}},
+            }
+        )
+        result = response["result"]
+        self.assertTrue(result["isError"])
+        self.assertIn("This API key does not allow this operation", result["content"][0]["text"])
 
     def test_without_plane_alert_next_to_it(self):
         with tempfile.TemporaryDirectory() as directory:
