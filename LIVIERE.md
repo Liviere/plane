@@ -962,9 +962,10 @@ pinned key lists only its own projects, so `-p` with another project of the work
 
 **`liviere/tools/plane-liviere-mcp`** – an MCP server (stdio) with the tools `alert_create`, `alert_list` (by
 default the alerts still on) and `alert_resolve`, for agents in a conversation: the official Plane MCP server does
-not know the fork's features. It runs next to it, takes the same configuration, and loads `plane-alert` from its own
-directory for the API calls, checks and error messages, so install both files side by side (copies in
-`~/.local/bin`). There is no tool to acknowledge: that stays with people in the browser. API refusals (e.g. alerts
+not know the fork's features. It takes the same configuration and loads `plane-alert` from its own directory for the
+API calls, checks and error messages, so install both files side by side (copies in `~/.local/bin`). Agents that use
+the official server get these tools in it (`plane-mcp-extended` below); the separate server is for clients that need
+only alerts. There is no tool to acknowledge: that stays with people in the browser. API refusals (e.g. alerts
 not enabled) come back as tool results with `isError`. Newline-delimited JSON-RPC, protocol versions `2025-03-26`,
 `2025-06-18` and `2025-11-25`; standard library only. A client entry in `~/.claude.json` (invented path):
 
@@ -983,6 +984,21 @@ not enabled) come back as tool results with `isError`. Newline-delimited JSON-RP
 
 Tests: `python3 -m unittest liviere/tools/test_plane_liviere_mcp.py` (the server process over stdio against a local
 fake of the API with recorded responses).
+
+**`liviere/tools/plane-mcp-extended`** – the official Plane MCP server (stdio) with the three alert tools added, so a
+client keeps one entry. The published package is not copied or patched: the script takes the server object the package
+builds and adds the tools of `plane-liviere-mcp`. Install it next to `plane-liviere-mcp` and `plane-alert`, and start
+it with the package's environment, where the official server was started before (`PLANE_API_KEY`,
+`PLANE_WORKSPACE_SLUG` and `PLANE_BASE_URL` in the environment):
+
+```bash
+exec uvx --from plane-mcp-server@0.3.3 python -P ~/.local/bin/plane-mcp-extended
+```
+
+When the fork's tools cannot be added, the official server starts without them and says so on standard error. Keep the
+version pinned and run the tests with a new one before raising it:
+`uvx --from plane-mcp-server@0.3.3 python -m unittest liviere/tools/test_plane_mcp_extended.py`. Going back: start
+`uvx plane-mcp-server@0.3.3 stdio` again.
 
 **Web.** The alerts page of the project, the settings and the profile switches: _Alerts page_ below. The service
 worker passes `renotify`/`requireInteraction` and tells open tabs `liviere:alerts`.
@@ -1136,7 +1152,7 @@ private in `api_activity_logs` (`plane/liviere/search/privacy.py`).
 characters) – also for full keys – unless the label is upstream's random default (32 hex characters). Name keys after
 the service (`backup-script`).
 
-**Web** (Profile → API keys, `/settings/profile/api-tokens`). The _Create API key_ dialog asks for the scope (Full
+**Web** (Profile → Personal Access Tokens, `/settings/profile/api-tokens`). The token dialog asks for the scope (Full
 by default, Read only, Alerts; the note says the scope cannot be changed later and a new key is the way to change it).
 For Read only and Alerts it lists the projects the person is an admin or member of (`project-choices/`; a workspace
 picker when there is more than one workspace, all chosen projects from one workspace); Alerts needs at least one,
@@ -1148,7 +1164,7 @@ in official files: the fields and the payload in `components/api-token/modal/for
 `components/api-token/modal/create-token-modal.tsx`, the column in `components/api-token/tokens-table.tsx`. Tests:
 `node --test apps/web/liviere/api-token-scopes/*.test.mjs`.
 
-**Deleting a key** (Profile → API keys) is upstream's soft delete: the key stops authenticating at once; its scope row
+**Deleting a key** (Profile → Personal Access Tokens) is upstream's soft delete: the key stops authenticating at once; its scope row
 goes away with the key's row (`CASCADE`) when it is finally removed.
 
 **Going back** to `.8` or to images without our code: the scope table is ignored there, so **scoped keys become full

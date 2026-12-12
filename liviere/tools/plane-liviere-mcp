@@ -7,8 +7,9 @@
 plane-liviere-mcp: an MCP server (stdio) for features of the Liviere/plane fork that the official Plane MCP server
 does not know. Tools: alert_create, alert_list, alert_resolve (acknowledging stays with people in the browser).
 
-It runs next to the official server, with the same configuration file: ~/.config/plane-mcp/env (or
-$PLANE_LOG_ENV) with PLANE_API_KEY, PLANE_WORKSPACE_SLUG, PLANE_BASE_URL; variables in the environment win.
+It runs on its own, or as part of the official server (plane-mcp-extended). Configuration: the file of the official
+server, ~/.config/plane-mcp/env (or $PLANE_LOG_ENV), with PLANE_API_KEY, PLANE_WORKSPACE_SLUG, PLANE_BASE_URL;
+variables in the environment win.
 The API calls, their checks and error messages are those of `plane-alert`, loaded from the same directory: install
 both files side by side (e.g. copies in ~/.local/bin). Only the Python standard library is needed.
 
@@ -61,8 +62,10 @@ TOOLS = [
             "Reports an alert in a Plane project. Levels: log (only stored), info (push notification), warning "
             "(push and one e-mail), critical (push and e-mail, repeated until a person acknowledges it or it is "
             "resolved). With `key`, an alert still open or acknowledged with the same key is bumped instead (a "
-            "higher level escalates it and notifies again). Returns result (created, bumped or escalated) and the "
-            "alert. Fails when alerts are not enabled in the project."
+            "higher level escalates it and notifies again). A log or info may be closed at once, or by a person's "
+            "acknowledgement, as the project sets it (`flow` of the alert): then it no longer holds its key and the "
+            "next report is a new alert, for info with a new push, so report a lasting problem as a warning. Returns "
+            "result (created, bumped or escalated) and the alert. Fails when alerts are not enabled in the project."
         ),
         "inputSchema": {
             "type": "object",
