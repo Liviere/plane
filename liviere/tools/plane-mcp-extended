@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
+"""
+plane-mcp-extended: the official Plane MCP server (stdio) with the tools of the Liviere/plane fork added, so a client
+needs one server entry. The official package is used as published, not copied: its server object is built by the
+package and gets the tools of `plane-liviere-mcp` (alert_create, alert_list, alert_resolve), loaded from the same
+directory together with `plane-alert`: install the three files side by side.
+
+Run it with the Python environment of the official package, at a pinned version:
+    uvx --from plane-mcp-server@0.3.3 python -P ~/.local/bin/plane-mcp-extended
+(-P keeps the directory of the script off the import path.) Configuration: PLANE_API_KEY, PLANE_WORKSPACE_SLUG and
+PLANE_BASE_URL in the environment, as for the official server.
+
+The fork's tools never stop the official ones: when they cannot be added (a file missing, a new version of the
+package), the server starts without them and says so on standard error. See LIVIERE.md ("Alerts").
+"""
+
+import asyncio
+import importlib.machinery
+import importlib.util
+import os
+import sys
+
+from plane_mcp.server import get_stdio_mcp
+
+NAME = "plane-mcp-extended"
+
+
+def load_fork():
+    """The plane-liviere-mcp server next to this file: the definitions and handlers of the fork's tools."""
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "plane-liviere-mcp")
+    loader = importlib.machinery.SourceFileLoader("plane_liviere_mcp", path)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("plane_liviere_mcp", loader))
+    loader.exec_module(module)
+    return module
+
+
+def fork_tools(fork):
+    """The fork's tools as FastMCP tools; arguments are checked by the fork's own handlers."""
+    from fastmcp.exceptions import ToolError
+    from fastmcp.tools.tool import Tool, ToolResult
+
+    server = fork.Server()
+
+    class ForkTool(Tool):
+        async def run(self, arguments):
+            result = await asyncio.to_thread(server.call_tool, {"name": self.name, "arguments": arguments})
+            text = result["content"][0]["text"]
+            if result.get("isError"):
+                raise ToolError(text)
+            return ToolResult(content=text)
+
+    return [
+        ForkTool(name=t["name"], title=t["title"], description=t["description"], parameters=t["inputSchema"])
+        for t in fork.TOOLS
+    ]
+
+
+def extend(mcp):
+    """Adds the fork's tools and instructions to the official server; all of them or none."""
+    try:
+        fork = load_fork()
+        tools = fork_tools(fork)
+        instructions = f"{mcp.instructions or ''}\n\n## Alerts (Liviere fork)\n\n{fork.INSTRUCTIONS}".strip()
+        for tool in tools:
+            mcp.add_tool(tool)
+        mcp.instructions = instructions
+    except (Exception, SystemExit) as e:
+        print(f"{NAME}: started without the fork's tools ({type(e).__name__}: {e})", file=sys.stderr)
+    return mcp
+
+
+def main():
+    for name in ("PLANE_API_KEY", "PLANE_WORKSPACE_SLUG"):
+        if not os.getenv(name):
+            raise SystemExit(f"{NAME}: {name} is not set")
+    extend(get_stdio_mcp()).run()
+
+
+if __name__ == "__main__":
+    main()
