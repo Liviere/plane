@@ -126,7 +126,8 @@ export const NewWorkItemsPage = observer(function NewWorkItemsPage(props: Props)
   return (
     <div ref={containerRef} className="relative h-full w-full overflow-y-auto">
       <PageHead title={t("liviere.unread.title")} />
-      <div className="mx-auto flex max-w-5xl flex-col gap-4 px-page-x py-5">
+      {/* Left-aligned: the peek overview opens over the right side of the page */}
+      <div className="flex max-w-5xl flex-col gap-4 px-page-x py-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <h2 className="text-16 font-medium text-primary">{t("liviere.unread.title")}</h2>
