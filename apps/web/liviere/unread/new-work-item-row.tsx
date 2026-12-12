@@ -6,6 +6,7 @@
 
 // Liviere/plane fork: one row of "New" work items, modelled on components/home/widgets/recents/issue.tsx.
 // A click opens the peek overview (the full page on phones); opening it marks the work item as read.
+// State and priority stand before the title, so the open peek overview does not cover them in a narrow window.
 
 import { observer } from "mobx-react";
 import { useRouter } from "next/navigation";
@@ -57,9 +58,18 @@ export const NewWorkItemRow = observer(function NewWorkItemRow(props: Props) {
           <div className="grid size-4 flex-shrink-0 place-items-center">
             <WorkItemsOutline className="size-4 text-tertiary" />
           </div>
-          <div className="text-caption-md-regular whitespace-nowrap text-tertiary">
+          <div className="min-w-12 text-caption-md-regular whitespace-nowrap text-tertiary">
             {item.project.identifier}-{item.sequence_id}
           </div>
+          <Tooltip label={item.state?.name ?? "State"}>
+            <Icon
+              size="md"
+              icon={<StateGroupIcon stateGroup={item.state?.group ?? "backlog"} color={item.state?.color} />}
+            />
+          </Tooltip>
+          <Tooltip label={item.priority ?? "none"}>
+            <Icon size="md" icon={<PriorityIcon priority={item.priority ?? "none"} />} />
+          </Tooltip>
         </div>
       }
       appendTitleElement={
@@ -70,15 +80,6 @@ export const NewWorkItemRow = observer(function NewWorkItemRow(props: Props) {
           <span className="hidden max-w-40 truncate text-caption-md-regular text-tertiary sm:inline">
             {item.project.name}
           </span>
-          <Tooltip label={item.state?.name ?? "State"}>
-            <Icon
-              size="md"
-              icon={<StateGroupIcon stateGroup={item.state?.group ?? "backlog"} color={item.state?.color} />}
-            />
-          </Tooltip>
-          <Tooltip label={item.priority ?? "none"}>
-            <Icon size="md" icon={<PriorityIcon priority={item.priority ?? "none"} />} />
-          </Tooltip>
           {item.created_by && (
             <Tooltip label={item.created_by.display_name}>
               <span className="flex">
